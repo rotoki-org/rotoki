@@ -1,0 +1,13 @@
+[project]
+name = "rotoki"
+version = "0.1.0"
+description = "Robotics tool kit"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "eclipse-zenoh>=1.9.0",
+    "msgspec>=0.21.1",
+    "mujoco>=3.9.0",
+    "pin>=4.0.0",
+    "viser>=1.0.30",
+]
