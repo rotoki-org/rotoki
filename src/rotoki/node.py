@@ -14,8 +14,8 @@ class Node:
         timestamp = self.session.new_timestamp()
         self.session.put(channel, data, timestamp=timestamp)
 
-    def receive(self, channel: str, handler):
-        self.session.declare_subscriber(channel, handler)
+    def receive(self, channel: str, function):
+        self.session.declare_subscriber(channel, function)
 
     def wait(self):
         try:
