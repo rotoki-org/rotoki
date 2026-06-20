@@ -2,15 +2,18 @@ import threading
 
 import zenoh
 
+from .message import Message
+
 
 class Node:
     def __init__(self):
         self.session = zenoh.open(zenoh.Config())
 
-    def send(self, channel, message):
-        self.session.put(channel, message)
+    def send(self, channel: str, message: Message):
+        data = message.encode()
+        self.session.put(channel, data)
 
-    def receive(self, channel, handler):
+    def receive(self, channel: str, handler):
         self.session.declare_subscriber(channel, handler)
 
     def wait(self):

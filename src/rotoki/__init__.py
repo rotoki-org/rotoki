@@ -1,2 +1,2 @@
-from .message import Message
-from .node import Node
+from .message import *
+from .node import *
