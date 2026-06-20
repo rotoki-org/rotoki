@@ -11,7 +11,8 @@ class Node:
 
     def send(self, channel: str, message: Message):
         data = message.encode()
-        self.session.put(channel, data)
+        timestamp = self.session.new_timestamp()
+        self.session.put(channel, data, timestamp=timestamp)
 
     def receive(self, channel: str, handler):
         self.session.declare_subscriber(channel, handler)
