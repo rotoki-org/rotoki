@@ -3,9 +3,9 @@ from rotoki import Node, Position
 
 def print_info(message):
     position = Position.decode(message)
-    timestamp = Position.timestamp(message)
     channel = Position.channel(message)
-    print(f"Position: {position}, Timestamp: {timestamp}, Channel: {channel}")
+    timestamp = Position.timestamp(message)
+    print(f"Position: {position}, Channel: {channel}, Timestamp: {timestamp}")
 
 
 node = Node()
