@@ -11,7 +11,7 @@ class Message(msgspec.Struct):
         return msgspec.msgpack.encode(self)
 
     @classmethod
-    def decode(cls, sample: zenoh.Sample) -> "Message":
+    def decode(cls, sample: zenoh.Sample):
         return msgspec.msgpack.decode(sample.payload.to_bytes(), type=cls)
 
     @classmethod
@@ -19,6 +19,10 @@ class Message(msgspec.Struct):
         if sample.timestamp is None:
             return None
         return sample.timestamp.get_time()
+
+    @classmethod
+    def channel(cls, sample: zenoh.Sample) -> zenoh.KeyExpr:
+        return sample.key_expr
 
 
 class Position(Message):
