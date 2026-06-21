@@ -1,6 +1,6 @@
-from rotoki import Node, Position
-
 """Sends messages to two channels."""
+
+from rotoki import Node, Position
 
 node = Node()
 node.send("channel_0", Position(x=1, y=2, z=3))

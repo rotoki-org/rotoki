@@ -1,6 +1,6 @@
-from rotoki import Node, Position
-
 """Receives messages from two channels and prints their contents."""
+
+from rotoki import Node, Position
 
 
 def print_info(message):

@@ -1,8 +1,8 @@
+"""Sends messages to two channels asynchronously."""
+
 import asyncio
 
 from rotoki import Node, Position
-
-"""Sends messages to two channels asynchronously."""
 
 node = Node()
 

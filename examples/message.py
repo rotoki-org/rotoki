@@ -1,6 +1,6 @@
-from rotoki import Message, Position
-
 """Creates a custom message and prints its fields."""
+
+from rotoki import Message, Position
 
 
 class Example(Message):
