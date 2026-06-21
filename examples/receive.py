@@ -1,5 +1,7 @@
 from rotoki import Node, Position
 
+"""Receives messages from two channels and prints their contents."""
+
 
 def print_info(message):
     position = Position.decode(message)
