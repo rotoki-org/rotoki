@@ -69,3 +69,10 @@ class Effort(Message):
 class Wrench(Message):
     force: Effort
     torque: Effort
+
+
+class Joint(Message):
+    name: str
+    position: float
+    velocity: float
+    effort: float
