@@ -1,4 +1,4 @@
-"""Creates two concurrent tasks."""
+"""Creates two concurrent tasks that send messages."""
 
 import asyncio
 
