@@ -1,0 +1,45 @@
+import threading
+
+import numpy as np
+import viser
+import yourdfpy
+from viser.extras import ViserUrdf
+
+
+class Viewer:
+    def __init__(self):
+        self.server = viser.ViserServer()
+
+    def display_urdf(self, urdf_path: str, root_link: str, show_sliders: bool = True):
+        urdf = yourdfpy.URDF.load(urdf_path)
+        viser_urdf = ViserUrdf(self.server, urdf, root_node_name=root_link)
+        joint_limits = viser_urdf.get_actuated_joint_limits()
+        viser_urdf.update_cfg(np.zeros(len(joint_limits)))
+
+        if show_sliders:
+            with self.server.gui.add_folder("Joint position control"):
+                slider_handles = []
+                for joint_name, (lower, upper) in joint_limits.items():
+                    lower = lower if lower is not None else -np.pi
+                    upper = upper if upper is not None else np.pi
+                    slider = self.server.gui.add_slider(
+                        label=joint_name,
+                        min=lower,
+                        max=upper,
+                        step=1e-3,
+                        initial_value=0.0,
+                    )
+                    slider.on_update(
+                        lambda _: viser_urdf.update_cfg(
+                            np.array([slider.value for slider in slider_handles])
+                        )
+                    )
+                    slider_handles.append(slider)
+
+    def wait(self):
+        try:
+            threading.Event().wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.server.stop()
