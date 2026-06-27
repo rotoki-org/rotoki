@@ -9,12 +9,13 @@ from viser.extras import ViserUrdf
 class Viewer:
     def __init__(self):
         self.server = viser.ViserServer()
+        self.viser_urdf = None
 
     def display_urdf(self, urdf_path: str, root_link: str, show_sliders: bool = True):
         urdf = yourdfpy.URDF.load(urdf_path)
-        viser_urdf = ViserUrdf(self.server, urdf, root_node_name=root_link)
-        joint_limits = viser_urdf.get_actuated_joint_limits()
-        viser_urdf.update_cfg(np.zeros(len(joint_limits)))
+        self.viser_urdf = ViserUrdf(self.server, urdf, root_node_name=root_link)
+        joint_limits = self.viser_urdf.get_actuated_joint_limits()
+        self.viser_urdf.update_cfg(np.zeros(len(joint_limits)))
 
         if show_sliders:
             with self.server.gui.add_folder("Joint position control"):
@@ -30,8 +31,12 @@ class Viewer:
                         initial_value=0.0,
                     )
                     slider.on_update(
-                        lambda _: viser_urdf.update_cfg(
-                            np.array([slider.value for slider in slider_handles])
+                        lambda _: (
+                            self.viser_urdf.update_cfg(
+                                np.array([slider.value for slider in slider_handles])
+                            )
+                            if self.viser_urdf is not None
+                            else None
                         )
                     )
                     slider_handles.append(slider)
