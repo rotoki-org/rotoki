@@ -42,9 +42,17 @@ class Viewer:
                     )
                     slider_handles.append(slider)
 
-    def move_joint(self, message: Joint):
-        joint = Joint.decode(message)
-        joint_position = joint.position
+    def move_joint(self, message: list[Joint]):
+        joints = [Joint.decode(joint_msg) for joint_msg in message]
+        joint_positions = [joint.position for joint in joints]
         self.viser_urdf.update_cfg(
-            np.array([joint_position])
+            np.array(joint_positions)
         ) if self.viser_urdf else None
+
+    def wait(self):
+        try:
+            threading.Event().wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.server.stop()
