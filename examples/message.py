@@ -1,4 +1,4 @@
-"""Creates, sends, and receives a custom message."""
+"""Sends and receives a custom message on a channel."""
 
 from rotoki import Message, Node, Position
 
@@ -14,6 +14,5 @@ pose_1 = Position(x=4, y=5, z=6)
 example_message = Example(name="Example", number=42, path=[pose_0, pose_1])
 
 node = Node()
-node.receive("channel_0", lambda sample: print(Example.decode(sample)))
-node.send("channel_0", example_message)
-node.wait()
+node.receive("channel_custom", lambda sample: print(Example.decode(sample)))
+node.send("channel_custom", example_message)

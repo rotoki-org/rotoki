@@ -4,6 +4,7 @@ import numpy as np
 import viser
 import yourdfpy
 from viser.extras import ViserUrdf
+from rotoki import Joint
 
 
 class Viewer:
@@ -41,10 +42,9 @@ class Viewer:
                     )
                     slider_handles.append(slider)
 
-    def wait(self):
-        try:
-            threading.Event().wait()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            self.server.stop()
+    def move_joint(self, message: Joint):
+        joint = Joint.decode(message)
+        joint_position = joint.position
+        self.viser_urdf.update_cfg(
+            np.array([joint_position])
+        ) if self.viser_urdf else None
