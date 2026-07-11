@@ -43,6 +43,10 @@ class Pose(Message):
     orientation: Orientation
 
 
+class Path(Message):
+    poses: list[Pose]
+
+
 class Velocity(Message):
     x: float
     y: float
@@ -73,6 +77,10 @@ class Wrench(Message):
 
 class Joint(Message):
     name: str
-    position: float
-    velocity: float
-    effort: float
+    position: float = 0.0
+    velocity: float = 0.0
+    effort: float = 0.0
+
+
+class JointList(Message):
+    joints: list[Joint]

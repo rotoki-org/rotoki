@@ -4,22 +4,29 @@ import numpy as np
 import viser
 import yourdfpy
 from viser.extras import ViserUrdf
-from rotoki import Joint
+
+from rotoki import Node
+from rotoki.message import JointList
 
 
 class Viewer:
-    def __init__(self):
+    def __init__(self, channel: str | None = None):
+        self.channel = channel
         self.server = viser.ViserServer()
         self.viser_urdf = None
 
-    def display_urdf(self, urdf_path: str, root_link: str, show_sliders: bool = True):
+    def display_urdf(self, urdf_path: str, root_link: str, show_sliders: bool = False):
         urdf = yourdfpy.URDF.load(urdf_path)
         self.viser_urdf = ViserUrdf(self.server, urdf, root_node_name=root_link)
         joint_limits = self.viser_urdf.get_actuated_joint_limits()
         self.viser_urdf.update_cfg(np.zeros(len(joint_limits)))
 
         if show_sliders:
-            with self.server.gui.add_folder("Joint position control"):
+            if self.channel is not None:
+                raise ValueError(
+                    "Cannot enable slider control while receiving joint commands from a channel."
+                )
+            with self.server.gui.add_folder("Joint Controller"):
                 slider_handles = []
                 for joint_name, (lower, upper) in joint_limits.items():
                     lower = lower if lower is not None else -np.pi
@@ -42,15 +49,19 @@ class Viewer:
                     )
                     slider_handles.append(slider)
 
-    def move_joint(self, message: list[Joint]):
-        joints = [Joint.decode(joint_msg) for joint_msg in message]
-        joint_positions = [joint.position for joint in joints]
-        self.viser_urdf.update_cfg(
-            np.array(joint_positions)
-        ) if self.viser_urdf else None
+    def move_joints(self, positions: list[float]):
+        self.viser_urdf.update_cfg(np.array(positions))
 
     def wait(self):
         try:
+            if self.channel is not None:
+                node = Node()
+                node.receive(
+                    self.channel,
+                    lambda joint_list: self.move_joints(
+                        [joint.position for joint in JointList.decode(joint_list).joints]
+                    ),
+                )
             threading.Event().wait()
         except KeyboardInterrupt:
             pass
