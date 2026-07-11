@@ -2,6 +2,6 @@
 
 from rotoki import Viewer
 
-viewer = Viewer()
-viewer.display_urdf(urdf_path="examples/urdf.xml", root_link="/box_0", show_sliders=True)
+viewer = Viewer("joint_command")
+viewer.display_urdf("examples/urdf.xml", "/box_0")
 viewer.wait()
