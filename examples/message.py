@@ -8,11 +8,13 @@ class Example(Message):
     number: int
     path: list[Position]
 
+
 def print_contents(sample):
     message = Example.decode(sample)
     channel = Example.channel(sample)
     timestamp = Example.timestamp(sample)
     print(message, channel, timestamp)
+
 
 pose_0 = Position(x=1, y=2, z=3)
 pose_1 = Position(x=4, y=5, z=6)
