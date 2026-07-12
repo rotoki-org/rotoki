@@ -10,22 +10,28 @@ from rotoki.message import JointList
 
 
 class Viewer:
-    def __init__(self, channel: str | None = None):
-        self.channel = channel
+    def __init__(self):
         self.server = viser.ViserServer()
         self.viser_urdf = None
+        self.channel = None
 
-    def display_urdf(self, urdf_path: str, root_link: str, show_sliders: bool = False):
+    def display_urdf(
+        self,
+        urdf_path: str,
+        root_link: str,
+        channel: str | None = None,
+        show_sliders: bool = False,
+    ):
+        if channel is not None and show_sliders:
+            raise ValueError(
+                "Cannot receive joint commands from channel and show_sliders at the same time."
+            )
         urdf = yourdfpy.URDF.load(urdf_path)
         self.viser_urdf = ViserUrdf(self.server, urdf, root_node_name=root_link)
         joint_limits = self.viser_urdf.get_actuated_joint_limits()
         self.viser_urdf.update_cfg(np.zeros(len(joint_limits)))
 
         if show_sliders:
-            if self.channel is not None:
-                raise ValueError(
-                    "Cannot enable slider control while receiving joint commands from a channel."
-                )
             with self.server.gui.add_folder("Joint Controller"):
                 slider_handles = []
                 for joint_name, (lower, upper) in joint_limits.items():
@@ -48,6 +54,8 @@ class Viewer:
                         )
                     )
                     slider_handles.append(slider)
+        else:
+            self.channel = channel
 
     def move_joints(self, positions: list[float]):
         self.viser_urdf.update_cfg(np.array(positions))
@@ -59,7 +67,10 @@ class Viewer:
                 node.receive(
                     self.channel,
                     lambda joint_list: self.move_joints(
-                        [joint.position for joint in JointList.decode(joint_list).joints]
+                        [
+                            joint.position
+                            for joint in JointList.decode(joint_list).joints
+                        ]
                     ),
                 )
             threading.Event().wait()
