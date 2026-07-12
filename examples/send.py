@@ -1,4 +1,4 @@
-"""Sends messages to two channels."""
+"""Sends Position messages to two channels."""
 
 from rotoki import Node, Position
 

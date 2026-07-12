@@ -1,4 +1,4 @@
-"""Sends a custom joint list message on a channel."""
+"""Sends a JointList message on a channel repeatedly."""
 
 from rotoki import Node, Joint, JointList
 import time
