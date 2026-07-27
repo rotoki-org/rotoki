@@ -14,4 +14,3 @@ Robotics tool kit for communication, simulation, and visualization.
 - Visualization: `Viser`
 - Messages: `MessagePack`
 - Motion planning: `OMPL`
-- Rigid body dynamics: `Pinocchio`

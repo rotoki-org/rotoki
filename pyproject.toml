@@ -6,10 +6,10 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "eclipse-zenoh>=1.9.0",
+    "mjviser>=0.0.14",
     "msgspec>=0.21.1",
-    "mujoco>=3.9.0",
     "numpy>=2.4.6",
     "pin>=4.0.0",
-    "viser>=1.0.30",
+    "robot-descriptions>=3.1.0",
     "yourdfpy>=0.0.60",
 ]
