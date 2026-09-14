@@ -32,6 +32,8 @@ class Position(Message):
 
 
 class Orientation(Message):
+    """A quaternion orientation."""
+
     x: float
     y: float
     z: float
@@ -65,6 +67,8 @@ class Acceleration(Message):
 
 
 class Effort(Message):
+    """A force or torque."""
+
     x: float
     y: float
     z: float
@@ -76,11 +80,9 @@ class Wrench(Message):
 
 
 class Joint(Message):
+    """A joint state or command."""
+
     name: str
     position: float = 0.0
     velocity: float = 0.0
     effort: float = 0.0
-
-
-class JointList(Message):
-    joints: list[Joint]
