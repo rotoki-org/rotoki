@@ -1,9 +1,3 @@
-import mujoco
-import viser
-from mjviser import Viewer
-from robot_descriptions.loaders.mujoco import load_robot_description
+from rotoki.simulator import simulate_robot
 
-model = load_robot_description("go2_mj_description")
-data = mujoco.MjData(model)
-server = viser.ViserServer()
-Viewer(model, data, server=server).run()
+simulate_robot("go2_mj_description")  # TODO: Make this an enum of robot names
