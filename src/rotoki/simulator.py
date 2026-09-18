@@ -1,87 +1,153 @@
 import re
+import tempfile
 from pathlib import Path
 
 import mujoco
 import requests
 import viser
 from mjviser import Viewer
-from robot_descriptions.loaders.mujoco import load_robot_description
 
-# For retrieving the list of available MJCF robot descriptions
 README_URL = (
     "https://raw.githubusercontent.com/"
     "robot-descriptions/robot_descriptions.py/main/README.md"
 )
 
 
-def find_project_root() -> Path:
-    """Find the project root containing pyproject.toml."""
-    path = Path(__file__).resolve()
+def _find_project_root() -> Path:
+    """Find the project root by looking for pyproject.toml."""
+    current = Path(__file__).resolve()
 
-    for parent in [path.parent, *path.parents]:
-        if (parent / "pyproject.toml").exists():
-            return parent
+    for directory in [current.parent, *current.parents]:
+        if (directory / "pyproject.toml").exists():
+            return directory
 
-    raise RuntimeError(
-        "Could not find project root: no parent directory contains pyproject.toml"
-    )
+    raise RuntimeError("Could not find project root containing pyproject.toml.")
 
 
-def get_mjcf_robot_names() -> set[str]:
-    """Get the available MJCF robot description names."""
+def get_robot_names() -> list[str]:
+    """Get available MJCF robot description names without downloading models."""
     response = requests.get(README_URL, timeout=10)
     response.raise_for_status()
-    mjcf_names = set()
+    names = set()
 
     for line in response.text.splitlines():
-        match = re.search(r"`([^`]+)`\s+\|", line)
         if "| MJCF" not in line:
             continue
+        match = re.search(r"`([^`]+)`\s+\|", line)
         if match:
-            mjcf_names.add(match.group(1))
+            names.add(match.group(1))
 
-    return mjcf_names
+    sorted_names = sorted(names)
+    return sorted_names
+
+
+def _get_robot_mjcf_path(robot_name: str) -> Path:
+    """Get the MJCF path for a robot_descriptions robot."""
+    import importlib
+
+    try:
+        description = importlib.import_module(f"robot_descriptions.{robot_name}")
+    except ModuleNotFoundError as exc:
+        raise ValueError(f"Unknown robot description: {robot_name!r}") from exc
+
+    if not hasattr(description, "MJCF_PATH"):
+        raise ValueError(
+            f"Robot description {robot_name!r} does not provide MJCF_PATH."
+        )
+
+    return Path(description.MJCF_PATH)
+
+
+def _load_with_floor(mjcf_path: Path) -> mujoco.MjModel:
+    """Load an MJCF model with a floor while preserving asset paths."""
+
+    mjcf_path = mjcf_path.resolve()
+
+    scene_xml = f"""
+<mujoco model="rotoki_scene">
+
+    <include file="{mjcf_path.name}"/>
+
+    <worldbody>
+        <geom
+            name="floor"
+            type="plane"
+            size="10 10 0.1"
+            rgba="0.2 0.2 0.2 1"
+            friction="1 0.5 0.1"/>
+
+        <light
+            name="main_light"
+            pos="0 0 5"
+            dir="0 0 -1"
+            diffuse="1 1 1"
+            specular="0.2 0.2 0.2"/>
+    </worldbody>
+
+</mujoco>
+"""
+
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".xml",
+        dir=mjcf_path.parent,
+        delete=False,
+    ) as f:
+        f.write(scene_xml)
+        scene_path = Path(f.name)
+
+    try:
+        return mujoco.MjModel.from_xml_path(str(scene_path))
+    finally:
+        scene_path.unlink()
 
 
 def simulate_robot(robot: str):
     """
-    Simulate a robot from either a robot description name or a custom MJCF path.
+    Simulate a robot from either:
 
-    Examples:
+    1. A robot_descriptions name. You can find available names with `get_robot_names()`:
         simulate_robot("go2_mj_description")
-        simulate_robot("models/my_robot.xml")
+
+    2. A path relative to the UV project root:
+        simulate_robot("assets/robots/go2.xml")
+
+    Custom paths must have an .xml or .mjcf extension.
     """
-    project_root = find_project_root()
 
-    custom_path = project_root / robot
-    if custom_path.exists():
-        # Treat the argument as a custom path if it exists or looks like a path.
-        if not custom_path.is_file():
-            raise ValueError(
-                f"Custom robot path exists but is not a file: {custom_path}"
-            )
+    project_root = _find_project_root()
+    suffix = Path(robot).suffix.lower()
 
-        print(f"Loading custom MJCF: {custom_path}")
-        model: mujoco.MjModel = mujoco.MjModel.from_xml_path(str(custom_path))  # ty: ignore[unresolved-attribute]
+    if suffix in {".xml", ".mjcf"}:
+        mjcf_path = (project_root / robot).resolve()
+
+        if not mjcf_path.is_file():
+            raise FileNotFoundError(f"Custom MJCF file does not exist:\n  {mjcf_path}")
+
+        print("Loading custom MJCF:")
+        print(f"  {mjcf_path}")
 
     else:
-        # Otherwise, treat it as a robot description name.
-        mjcf_names = get_mjcf_robot_names()
+        # Validate the robot name against the repository README first.
+        mjcf_names = get_robot_names()
 
         if robot not in mjcf_names:
             raise ValueError(
-                f"Robot description {robot!r} was not found.\n"
-                f"It is neither a valid path relative to the project root "
-                f"({project_root}) nor an available MJCF robot description.\n\n"
+                f"Unknown MJCF robot description: {robot!r}\n\n"
                 f"Available MJCF descriptions:\n"
-                + "\n".join(f"  - {name}" for name in sorted(mjcf_names))
+                + "\n".join(f"  - {name}" for name in mjcf_names)
             )
 
-        print(f"Loading robot description: {robot}")
-        model: mujoco.MjModel = load_robot_description(robot)  # ty: ignore[unresolved-attribute]
+        mjcf_path = _get_robot_mjcf_path(robot)
 
-    data: mujoco.MjData = mujoco.MjData(model)  # ty: ignore[unresolved-attribute]
+    model = _load_with_floor(mjcf_path)
+    data = mujoco.MjData(model)
     server = viser.ViserServer()
-    Viewer(model, data, server=server).run()
+
+    Viewer(
+        model,
+        data,
+        server=server,
+    ).run()
 
     return model, data, server
