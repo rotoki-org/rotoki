@@ -7,10 +7,10 @@ class Node:
     def __init__(self):
         self.session = zenoh.open(zenoh.Config())
 
-    def send(self, channel: str, message: Message):
+    def send(self, channel: str, message: Message) -> None:
         data = message.encode()
         timestamp = self.session.new_timestamp()
         self.session.put(channel, data, timestamp=timestamp)
 
-    def receive(self, channel: str, function):
+    def receive(self, channel: str, function) -> None:
         self.session.declare_subscriber(channel, function)

@@ -1,3 +1,4 @@
-from rotoki.simulator import simulate_robot
+from rotoki import get_robot_names, simulate_menagerie_robot
 
-simulate_robot("go2_mj_description")
+print(get_robot_names())
+simulate_menagerie_robot("unitree_g1")
