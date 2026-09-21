@@ -67,7 +67,7 @@ def _load_with_floor(mjcf_path: Path) -> mujoco.MjModel:
         <mujoco model="rotoki_scene">
             <include file="{mjcf_path.name}"/>
             <worldbody>
-                <geom name="floor" type="plane" size="1000 1000 0.1" friction="1 0.5 0.1"/>
+                <geom name="floor" type="plane" size="5 5 0.1" friction="1 0.5 0.1"/>
             </worldbody>
         </mujoco>
     """
