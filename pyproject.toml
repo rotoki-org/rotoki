@@ -8,8 +8,20 @@ dependencies = [
     "eclipse-zenoh>=1.9.0",
     "mjviser>=0.0.14",
     "msgspec>=0.21.1",
+    "mujoco>=3.10.0",
     "numpy>=2.4.6",
     "pin>=4.0.0",
     "robot-descriptions>=3.1.0",
+    "viser>=1.0.30",
     "yourdfpy>=0.0.60",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.8",
+    "ty>=0.0.82",
+]
+
+[tool.ty.environment]
+extra-paths = ["typings"]
+
