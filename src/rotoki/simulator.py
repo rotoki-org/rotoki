@@ -19,10 +19,10 @@ def simulate_menagerie_robot(
     return model, data, server
 
 
-def simulate_xml_robot(
+def simulate_custom_robot(
     model_path: str,
 ) -> tuple[mujoco.MjModel, mujoco.MjData, viser.ViserServer]:
-    """Simulate a robot from a MuJoCo XML file."""
+    """Simulate a custom robot from a MuJoCo XML file."""
     model = mujoco.MjModel.from_xml_path(model_path)
     data = mujoco.MjData(model)
     server = viser.ViserServer()
