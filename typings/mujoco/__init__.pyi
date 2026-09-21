@@ -1,3 +1,5 @@
+"""This module provides type hints for MuJoCo Python bindings."""
+
 class MjModel:
     @classmethod
     def from_xml_path(cls, filename: str) -> MjModel: ...
