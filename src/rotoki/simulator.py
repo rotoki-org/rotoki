@@ -64,28 +64,13 @@ def _load_with_floor(mjcf_path: Path) -> mujoco.MjModel:
     mjcf_path = mjcf_path.resolve()
 
     scene_xml = f"""
-<mujoco model="rotoki_scene">
-
-    <include file="{mjcf_path.name}"/>
-
-    <worldbody>
-        <geom
-            name="floor"
-            type="plane"
-            size="10 10 0.1"
-            rgba="0.2 0.2 0.2 1"
-            friction="1 0.5 0.1"/>
-
-        <light
-            name="main_light"
-            pos="0 0 5"
-            dir="0 0 -1"
-            diffuse="1 1 1"
-            specular="0.2 0.2 0.2"/>
-    </worldbody>
-
-</mujoco>
-"""
+        <mujoco model="rotoki_scene">
+            <include file="{mjcf_path.name}"/>
+            <worldbody>
+                <geom name="floor" type="plane" size="1000 1000 0.1" friction="1 0.5 0.1"/>
+            </worldbody>
+        </mujoco>
+    """
 
     with tempfile.NamedTemporaryFile(
         mode="w",
@@ -103,41 +88,24 @@ def _load_with_floor(mjcf_path: Path) -> mujoco.MjModel:
 
 
 def simulate_robot(robot: str):
-    """
-    Simulate a robot from either:
-
-    1. A robot_descriptions name. You can find available names with `get_robot_names()`:
-        simulate_robot("go2_mj_description")
-
-    2. A path relative to the UV project root:
-        simulate_robot("assets/robots/go2.xml")
-
-    Custom paths must have an .xml or .mjcf extension.
-    """
+    """Simulate a robot from a robot_descriptions package or a MJCF file path."""
 
     project_root = _find_project_root()
     suffix = Path(robot).suffix.lower()
 
     if suffix in {".xml", ".mjcf"}:
         mjcf_path = (project_root / robot).resolve()
-
         if not mjcf_path.is_file():
             raise FileNotFoundError(f"Custom MJCF file does not exist:\n  {mjcf_path}")
-
-        print("Loading custom MJCF:")
-        print(f"  {mjcf_path}")
-
     else:
         # Validate the robot name against the repository README first.
         mjcf_names = get_robot_names()
-
         if robot not in mjcf_names:
             raise ValueError(
                 f"Unknown MJCF robot description: {robot!r}\n\n"
                 f"Available MJCF descriptions:\n"
                 + "\n".join(f"  - {name}" for name in mjcf_names)
             )
-
         mjcf_path = _get_robot_mjcf_path(robot)
 
     model = _load_with_floor(mjcf_path)
