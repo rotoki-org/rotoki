@@ -112,30 +112,6 @@ wheels = [
 ]
 
 [[package]]
-name = "gitdb"
-version = "4.0.12"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "smmap" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/72/94/63b0fc47eb32792c7ba1fe1b694daec9a63620db1e313033d18140c2320a/gitdb-4.0.12.tar.gz", hash = "sha256:5ef71f855d191a3326fcfbc0d5da835f26b13fbcba60c32c21091c349ffdb571", size = 394684, upload-time = "2025-01-02T07:20:46.413Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a0/61/5c78b91c3143ed5c14207f463aecfc8f9dbb5092fb2869baf37c273b2705/gitdb-4.0.12-py3-none-any.whl", hash = "sha256:67073e15955400952c6565cc3e707c554a4eea2e428946f7a4c162fab9bd9bcf", size = 62794, upload-time = "2025-01-02T07:20:43.624Z" },
-]
-
-[[package]]
-name = "gitpython"
-version = "3.1.57"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gitdb" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ba/0d/132ed135c871b6bf91adf16a0e43797cd535b81d4973b5d09291c54fc5ee/gitpython-3.1.57.tar.gz", hash = "sha256:c493ec57c0ef6b19743798b6a5af859c71814b524e7e6f97baa2f8e658961488", size = 225898, upload-time = "2026-07-26T07:33:26.351Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/6e/2139de986d9c7c3ac86f1f8be43858ce90bdfe2f7175e6c80c650ba15242/gitpython-3.1.57-py3-none-any.whl", hash = "sha256:4ccf7d73c10f5c9e76043fbb2675ac5a1b3ff5b41e648f56bcbed5f63792ecaf", size = 217151, upload-time = "2026-07-26T07:33:24.838Z" },
-]
-
-[[package]]
 name = "glfw"
 version = "2.10.2"
 source = { registry = "https://pypi.org/simple" }
@@ -255,6 +231,18 @@ wheels = [
 ]
 
 [[package]]
+name = "mujoco-menagerie"
+version = "2026.9.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "mujoco" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ca/1b/284b4a6629278670d3cda0935984fc02ecb885b79d609e330adc59c41f9c/mujoco_menagerie-2026.9.1.tar.gz", hash = "sha256:71bbcc41916f80a039a12e5b5001eafe044f8ce5e0511d4042bb6bd492072354", size = 24425, upload-time = "2026-09-19T21:35:54.665Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b9/15/ec825e1fbfd5a69c0cc947b8a41b3fbd75eb2e4decf22d88c1f669249e2e/mujoco_menagerie-2026.9.1-py3-none-any.whl", hash = "sha256:f34ceb984f4195e7540eb9c44ed7736f5995126664e8487f8c75db399fd6edbc", size = 29675, upload-time = "2026-09-19T21:35:53.827Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -363,19 +351,6 @@ wheels = [
 ]
 
 [[package]]
-name = "robot-descriptions"
-version = "3.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gitpython" },
-    { name = "tqdm" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/75/21e4e72e4eb8d5337605307840d879d4629aee2f5681cfcc59110d0ecf85/robot_descriptions-3.1.0.tar.gz", hash = "sha256:ba96fe8d1e9417c37b853973454ec3f776d99b1ed30edb582650b6aeb7b36cab", size = 327682, upload-time = "2026-07-23T06:35:15.864Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b5/8b/375fbf2ed84bf753616e154d2d69d252b5f4cbe019d847f2a4951632a218/robot_descriptions-3.1.0-py3-none-any.whl", hash = "sha256:b7e817eee59e120aba7abf7904febf5c7922f8b8a65f02122c96343a32a36796", size = 138761, upload-time = "2026-07-23T06:35:13.567Z" },
-]
-
-[[package]]
 name = "rotoki"
 version = "0.1.0"
 source = { editable = "." }
@@ -384,8 +359,8 @@ dependencies = [
     { name = "mjviser" },
     { name = "msgspec" },
     { name = "mujoco" },
+    { name = "mujoco-menagerie" },
     { name = "numpy" },
-    { name = "robot-descriptions" },
     { name = "viser" },
 ]
 
@@ -401,8 +376,8 @@ requires-dist = [
     { name = "mjviser", specifier = ">=0.0.14" },
     { name = "msgspec", specifier = ">=0.21.1" },
     { name = "mujoco", specifier = ">=3.10.0" },
+    { name = "mujoco-menagerie", specifier = ">=2026.9.1" },
     { name = "numpy", specifier = ">=2.4.6" },
-    { name = "robot-descriptions", specifier = ">=3.1.0" },
     { name = "viser", specifier = ">=1.0.30" },
 ]
 
@@ -435,15 +410,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3d/02/7f10ef4700bc223c30a3fdd10631a29830c45524b810a3c7ed947af64591/ruff-0.16.8-py3-none-win32.whl", hash = "sha256:55793ba85c69921e89be061426d91a78652d6e50317c962240922747a4eb713f", size = 10093472, upload-time = "2026-09-16T15:54:37.47Z" },
     { url = "https://files.pythonhosted.org/packages/1e/5d/a509c07d714b6da88f2c518b4637cf6f1d46b074be8f0f1e5fb9ff5126fe/ruff-0.16.8-py3-none-win_amd64.whl", hash = "sha256:a6b85621fd3c81e31fc5f5add09c9c078b430db3595ca632efafdec9e64ebfaa", size = 10586899, upload-time = "2026-09-16T15:54:40.488Z" },
     { url = "https://files.pythonhosted.org/packages/fe/a0/50787329e4f20bf9dc9f6230015d46ec69c51a97ace5bc202dae4755365d/ruff-0.16.8-py3-none-win_arm64.whl", hash = "sha256:d075e820af612102ce217f07cc93e69f9490b10ec13ea85fa87bd03d996cef8a", size = 10386316, upload-time = "2026-09-16T15:54:43.332Z" },
-]
-
-[[package]]
-name = "smmap"
-version = "5.0.3"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1f/ea/49c993d6dfdd7338c9b1000a0f36817ed7ec84577ae2e52f890d1a4ff909/smmap-5.0.3.tar.gz", hash = "sha256:4d9debb8b99007ae47165abc08670bd74cb74b5227dda7f643eccc4e9eb5642c", size = 22506, upload-time = "2026-03-09T03:43:26.1Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/d4/59e74daffcb57a07668852eeeb6035af9f32cbfd7a1d2511f17d2fe6a738/smmap-5.0.3-py3-none-any.whl", hash = "sha256:c106e05d5a61449cf6ba9a1e650227ecfb141590d2a98412103ff35d89fc7b2f", size = 24390, upload-time = "2026-03-09T03:43:24.361Z" },
 ]
 
 [[package]]
