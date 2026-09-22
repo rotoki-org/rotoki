@@ -11,7 +11,7 @@ class Message(msgspec.Struct):
         return msgspec.msgpack.encode(self)
 
     @classmethod
-    def decode(cls, sample: zenoh.Sample) -> "Message":
+    def decode(cls, sample: zenoh.Sample) -> Message:
         return msgspec.msgpack.decode(sample.payload.to_bytes(), type=cls)
 
     @classmethod
