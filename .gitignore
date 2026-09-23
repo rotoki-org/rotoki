@@ -17,3 +17,6 @@ wheels/
 
 # Editor files
 .vscode/
+
+# pytest
+.pytest_cache/
