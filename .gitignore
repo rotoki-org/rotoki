@@ -14,3 +14,6 @@ wheels/
 
 # Build/package metadata
 *.egg-info/
+
+# Editor files
+.vscode/

@@ -3,13 +3,14 @@ name = "rotoki"
 version = "0.1.0"
 description = "Robotics tool kit for communication, simulation, and visualization."
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.13, <3.14"
 dependencies = [
     "eclipse-zenoh>=1.9.0",
     "mjviser>=0.0.14",
     "msgspec>=0.21.1",
     "mujoco>=3.10.0",
     "mujoco-menagerie>=2026.9.1",
+    "ompl>=2.0.1",
     "viser>=1.0.30",
 ]
 
