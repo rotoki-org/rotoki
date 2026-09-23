@@ -1,3 +1,5 @@
+"""Simulation utilities for MuJoCo robots."""
+
 import mujoco
 import mujoco_menagerie as mm
 import viser

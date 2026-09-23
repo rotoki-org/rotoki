@@ -1,3 +1,5 @@
+"""Node implementation capable of sending and receiving messages using Zenoh."""
+
 import zenoh
 
 from .message import Message

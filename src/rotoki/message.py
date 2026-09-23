@@ -1,3 +1,5 @@
+"""Common robotics message definitions and functions."""
+
 from datetime import datetime
 
 import msgspec
