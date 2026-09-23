@@ -14,7 +14,7 @@ def test_send(mock_open):
     message.encode.return_value = b"hello"
     session.new_timestamp.return_value = timestamp
 
-    node = Node()
+    node = Node("sender")
     node.send("test/channel", message)
 
     message.encode.assert_called_once_with()
@@ -33,7 +33,7 @@ def test_receive(mock_open):
 
     mock_open.return_value = session
 
-    node = Node()
+    node = Node("receiver")
     node.receive("test/channel", callback)
 
     session.declare_subscriber.assert_called_once_with(
