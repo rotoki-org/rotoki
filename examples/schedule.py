@@ -1,3 +1,5 @@
+"""Schedules periodic asynchronous sending of Position messages to two channels until interrupted with Ctrl+C."""
+
 import asyncio
 
 from rotoki import Node, Position
