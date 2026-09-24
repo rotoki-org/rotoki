@@ -1,4 +1,4 @@
-"""Receives Position messages from two channels until interrupted."""
+"""Receives Position messages from two channels until interrupted with Ctrl+C."""
 
 from rotoki import Node, Position
 
