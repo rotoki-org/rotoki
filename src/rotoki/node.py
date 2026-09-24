@@ -1,5 +1,7 @@
 """Togglable node capable of sending and receiving messages using Zenoh."""
 
+import asyncio
+from collections.abc import Callable
 from pathlib import Path
 
 import zenoh
@@ -14,6 +16,7 @@ class Node:
         self.active = active if active is not None else True
         self.liveliness_tokens: list[zenoh.LivelinessToken] = []
         self.publishers: dict[str, zenoh.Publisher] = {}
+        self.timers: list[asyncio.Task] = []
 
         if self.active:
             self.__declare_liveliness(self.name)
@@ -31,6 +34,24 @@ class Node:
         if self.active:
             self.session.declare_subscriber(channel, function)
             self.__declare_liveliness(f"{self.name}/receives from/{channel}")
+
+    def schedule(
+        self,
+        period: float,
+        callback: Callable[[], None],
+    ) -> None:
+        """Schedules a periodic callback to be executed at the specified interval in seconds."""
+        task = asyncio.create_task(self._timer_loop(period, callback))
+        self.timers.append(task)
+
+    async def _timer_loop(
+        self,
+        period: float,
+        callback: Callable[[], None],
+    ) -> None:
+        while True:
+            callback()
+            await asyncio.sleep(period)
 
     def activate(self) -> None:
         if not self.active:
