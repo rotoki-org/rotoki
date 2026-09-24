@@ -1,4 +1,6 @@
+"""Generates a Mermaid graph of active node connections."""
+
 from rotoki.node import Node
 
 node = Node("node_graph")
-print(node.graph(mermaid_path="graph.md"))
+node.graph(mermaid_path="graph.md")
