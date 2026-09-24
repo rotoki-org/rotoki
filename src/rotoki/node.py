@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import zenoh
@@ -16,7 +17,7 @@ class Node:
         self.active = active if active is not None else True
         self.liveliness_tokens: list[zenoh.LivelinessToken] = []
         self.publishers: dict[str, zenoh.Publisher] = {}
-        self.timers: list[asyncio.Task] = []
+        self.timers: set[asyncio.Task] = set()
 
         if self.active:
             self.__declare_liveliness(self.name)
@@ -35,14 +36,13 @@ class Node:
             self.session.declare_subscriber(channel, function)
             self.__declare_liveliness(f"{self.name}/receives from/{channel}")
 
-    def schedule(
-        self,
-        period: float,
-        callback: Callable[[], None],
-    ) -> None:
+    def schedule(self, period: float, callback, *args) -> asyncio.Task:
         """Schedules a periodic callback to be executed at the specified interval in seconds."""
+        callback = partial(callback, *args)
         task = asyncio.create_task(self._timer_loop(period, callback))
-        self.timers.append(task)
+        self.timers.add(task)
+        task.add_done_callback(self.timers.discard)
+        return task
 
     async def _timer_loop(
         self,
