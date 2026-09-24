@@ -46,44 +46,50 @@ class Node:
 
     def graph(self, mermaid_path: str | None = None) -> list[tuple[str, str, str]]:
         """Returns a graph of node connections in the Zenoh network. Optionally output a Mermaid diagram."""
-        graph: list[tuple[str, str, str]] = []
-
-        for reply in self.session.liveliness().get("**"):
-            sample = reply.ok
-            if sample:
-                key = str(sample.key_expr)
-                parts = key.split("/")
-                if len(parts) == 3:
-                    node, direction, channel = parts
-                    graph.append((node, direction, channel))
+        edges = self.__get_edges()
 
         if mermaid_path is not None:
-            publishers = {
-                channel: node
-                for node, direction, channel in graph
-                if direction == "sends to"
-            }
+            self.__write_mermaid(edges, mermaid_path)
 
-            subscribers = {
-                channel: node
-                for node, direction, channel in graph
-                if direction == "receives from"
-            }
+        return edges
 
-            mermaid_lines = ["```mermaid", "graph TD"]
+    def __get_edges(self) -> list[tuple[str, str, str]]:
+        edges: list[tuple[str, str, str]] = []
+        for reply in self.session.liveliness().get("**"):
+            sample = reply.ok
+            if not sample:
+                continue
 
-            for channel, publisher in publishers.items():
-                if channel in subscribers:
-                    subscriber = subscribers[channel]
-                    mermaid_lines.append(f"    {publisher} -->|{channel}| {subscriber}")
+            parts = str(sample.key_expr).split("/")
+            if len(parts) == 3:
+                node, direction, channel = parts
+                edges.append((node, direction, channel))
 
-            mermaid_lines.append("```")
+        return sorted(edges)
 
-            path = Path(mermaid_path)
-            path.write_text("\n".join(mermaid_lines))
-            print(f"Mermaid diagram written to {path.absolute()}")
+    def __write_mermaid(
+        self, edges: list[tuple[str, str, str]], mermaid_path: str
+    ) -> None:
+        publishers = {
+            channel: node
+            for node, direction, channel in edges
+            if direction == "sends to"
+        }
+        subscribers = {
+            channel: node
+            for node, direction, channel in edges
+            if direction == "receives from"
+        }
 
-        return sorted(graph)
+        lines = ["```mermaid", "graph TD"]
+        for channel, publisher in publishers.items():
+            if channel in subscribers:
+                lines.append(f"    {publisher} -->|{channel}| {subscribers[channel]}")
+        lines.append("```")
+
+        path = Path(mermaid_path)
+        path.write_text("\n".join(lines))
+        print(f"Mermaid diagram written to {path.absolute()}")
 
     def __declare_liveliness(self, token_name: str):
         token = self.session.liveliness().declare_token(token_name)
