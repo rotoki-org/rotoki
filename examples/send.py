@@ -1,4 +1,4 @@
-"""Sends Position messages to two channels until interrupted with Ctrl+C."""
+"""Sends Position messages every second to two channels until interrupted with Ctrl+C."""
 
 from time import sleep
 

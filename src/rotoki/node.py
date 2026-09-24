@@ -20,7 +20,7 @@ class Node:
         if self.active:
             if channel not in self.publishers:
                 self.publishers[channel] = self.session.declare_publisher(channel)
-                self.__declare_liveliness(f"{self.name}/publishes/{channel}")
+                self.__declare_liveliness(f"{self.name}/sends to/{channel}")
             data = message.encode()
             timestamp = self.session.new_timestamp()
             self.publishers[channel].put(data, timestamp=timestamp)
@@ -28,7 +28,7 @@ class Node:
     def receive(self, channel: str, function) -> None:
         if self.active:
             self.session.declare_subscriber(channel, function)
-            self.__declare_liveliness(f"{self.name}/subscribes/{channel}")
+            self.__declare_liveliness(f"{self.name}/receives from/{channel}")
 
     def activate(self) -> None:
         if not self.active:
@@ -42,7 +42,26 @@ class Node:
             self.publishers.clear()
             self.active = False
 
+    def topology(self, as_mermaid: bool = False) -> list[tuple[str, str, str]]:
+        graph: list[tuple[str, str, str]] = []
+        for reply in self.session.liveliness().get("**"):
+            sample = reply.ok
+            if sample:
+                key = str(sample.key_expr)
+                parts = key.split("/")
+                if len(parts) == 3:
+                    node, direction, channel = parts
+                    graph.append((node, direction, channel))
+        if as_mermaid:
+            mermaid_lines = ["graph TD"]
+            for node, direction, channel in graph:
+                if direction == "sends to":
+                    mermaid_lines.append(f"    {node} -->|{channel}| {channel}")
+                elif direction == "receives from":
+                    mermaid_lines.append(f"    {channel} -->|{channel}| {node}")
+            print("```mermaid\n" + "\n".join(mermaid_lines) + "\n```")
+        return graph
+
     def __declare_liveliness(self, token_name: str):
-        self.liveliness_tokens.append(
-            self.session.liveliness().declare_token(token_name)
-        )
+        token = self.session.liveliness().declare_token(token_name)
+        self.liveliness_tokens.append(token)
