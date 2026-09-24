@@ -34,9 +34,13 @@ class Node:
         self.session.declare_subscriber(channel, function)
 
     def activate(self) -> None:
+        if self.active:
+            return
         self.session = zenoh.open(zenoh.Config())
         self.active = True
 
     def deactivate(self) -> None:
+        if not self.active:
+            return
         self.session.close()
         self.active = False
