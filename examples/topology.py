@@ -1,10 +1,12 @@
 from rotoki import Node, Position
 
-node = Node("sender")
-node.send("channel_0", Position(x=1, y=2, z=3))
-node.send("channel_1", Position(x=4, y=5, z=6))
-node.receive("channel_0", lambda message: print(Position.decode(message)))
-node.receive("channel_1", lambda message: print(Position.decode(message)))
+node_sender = Node("sender")
+node_sender.send("channel_0", Position(x=1, y=2, z=3))
+node_sender.send("channel_1", Position(x=4, y=5, z=6))
+
+node_receiver = Node("receiver")
+node_receiver.receive("channel_0", lambda message: print(Position.decode(message)))
+node_receiver.receive("channel_1", lambda message: print(Position.decode(message)))
 
 
 def topology_mermaid(nodes) -> str:
@@ -24,4 +26,4 @@ def topology_mermaid(nodes) -> str:
     return "\n".join(lines)
 
 
-print(topology_mermaid([node]))
+print(topology_mermaid([node_sender, node_receiver]))
