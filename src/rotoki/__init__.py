@@ -2,4 +2,5 @@
 
 from .message import *
 from .node import *
+from .process import *
 from .simulator import *
