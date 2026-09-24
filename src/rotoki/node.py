@@ -20,7 +20,6 @@ class Node:
             return
         if channel not in self.channels["publish"]:
             self.channels["publish"].append(channel)
-
         data = message.encode()
         timestamp = self.session.new_timestamp()
         self.session.put(channel, data, timestamp=timestamp)
@@ -30,7 +29,6 @@ class Node:
             return
         if channel not in self.channels["subscribe"]:
             self.channels["subscribe"].append(channel)
-
         self.session.declare_subscriber(channel, function)
 
     def activate(self) -> None:
