@@ -1,5 +1,7 @@
 """Togglable node capable of sending and receiving messages using Zenoh."""
 
+from pathlib import Path
+
 import zenoh
 
 from .message import Message
@@ -42,8 +44,10 @@ class Node:
             self.publishers.clear()
             self.active = False
 
-    def topology(self, as_mermaid: bool = False) -> list[tuple[str, str, str]]:
+    def graph(self, mermaid_path: str | None = None) -> list[tuple[str, str, str]]:
+        """Returns a graph of node connections in the Zenoh network. Optionally output a Mermaid diagram."""
         graph: list[tuple[str, str, str]] = []
+
         for reply in self.session.liveliness().get("**"):
             sample = reply.ok
             if sample:
@@ -52,15 +56,34 @@ class Node:
                 if len(parts) == 3:
                     node, direction, channel = parts
                     graph.append((node, direction, channel))
-        if as_mermaid:
-            mermaid_lines = ["graph TD"]
-            for node, direction, channel in graph:
-                if direction == "sends to":
-                    mermaid_lines.append(f"    {node} -->|{channel}| {channel}")
-                elif direction == "receives from":
-                    mermaid_lines.append(f"    {channel} -->|{channel}| {node}")
-            print("```mermaid\n" + "\n".join(mermaid_lines) + "\n```")
-        return graph
+
+        if mermaid_path is not None:
+            publishers = {
+                channel: node
+                for node, direction, channel in graph
+                if direction == "sends to"
+            }
+
+            subscribers = {
+                channel: node
+                for node, direction, channel in graph
+                if direction == "receives from"
+            }
+
+            mermaid_lines = ["```mermaid", "graph TD"]
+
+            for channel, publisher in publishers.items():
+                if channel in subscribers:
+                    subscriber = subscribers[channel]
+                    mermaid_lines.append(f"    {publisher} -->|{channel}| {subscriber}")
+
+            mermaid_lines.append("```")
+
+            path = Path(mermaid_path)
+            path.write_text("\n".join(mermaid_lines))
+            print(f"Mermaid diagram written to {path.absolute()}")
+
+        return sorted(graph)
 
     def __declare_liveliness(self, token_name: str):
         token = self.session.liveliness().declare_token(token_name)
