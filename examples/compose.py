@@ -1,3 +1,5 @@
+"""Runs multiple processes concurrently."""
+
 from rotoki import Process, compose
 
 compose(
