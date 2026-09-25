@@ -7,20 +7,22 @@ from rotoki.node import Node
 @patch("rotoki.node.zenoh.open")
 def test_send(mock_open):
     session = MagicMock()
+    publisher = MagicMock()
     message = MagicMock(spec=Message)
     timestamp = MagicMock()
 
     mock_open.return_value = session
-    message.encode.return_value = b"hello"
+    session.declare_publisher.return_value = publisher
     session.new_timestamp.return_value = timestamp
+    message.encode.return_value = b"hello"
 
     node = Node("sender")
     node.send("test/channel", message)
 
+    session.declare_publisher.assert_called_once_with("test/channel")
     message.encode.assert_called_once_with()
     session.new_timestamp.assert_called_once_with()
-    session.put.assert_called_once_with(
-        "test/channel",
+    publisher.put.assert_called_once_with(
         b"hello",
         timestamp=timestamp,
     )
