@@ -1,8 +1,5 @@
 """Runs multiple processes concurrently."""
 
-from rotoki import Process, compose
+from rotoki import compose
 
-compose(
-    Process("examples/schedule.py"),
-    Process("examples/receive.py"),
-)
+compose("examples/schedule.py", "examples/receive.py")
