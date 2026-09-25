@@ -24,12 +24,12 @@ def graph_nodes(mermaid_path: str | None = None) -> list[tuple[str, str, str]]:
     session.close()
 
     if mermaid_path is not None:
-        __write_mermaid(edges, mermaid_path)
+        write_mermaid(edges, mermaid_path)
 
     return edges
 
 
-def __write_mermaid(edges: list[tuple[str, str, str]], mermaid_path: str) -> None:
+def write_mermaid(edges: list[tuple[str, str, str]], mermaid_path: str) -> None:
     publishers: dict[str, list[str]] = {}
     subscribers: dict[str, list[str]] = {}
 
