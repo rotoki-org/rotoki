@@ -6,28 +6,27 @@ import zenoh
 def graph_nodes(mermaid_path: str | None = None) -> list[tuple[str, str, str]]:
     """Returns a graph of node connections in the Zenoh network. Optionally output a Mermaid diagram."""
     session = zenoh.open(zenoh.Config())
-    edges = __get_edges(session)
+    edges: list[tuple[str, str, str]] = []
+
+    for reply in session.liveliness().get("**"):
+        sample = reply.ok
+
+        if not sample:
+            continue
+
+        parts = str(sample.key_expr).split("/")
+
+        if len(parts) == 3:
+            node, direction, channel = parts
+            edges.append((node, direction, channel))
+
+    edges = sorted(edges)
     session.close()
 
     if mermaid_path is not None:
         __write_mermaid(edges, mermaid_path)
 
     return edges
-
-
-def __get_edges(session: zenoh.Session) -> list[tuple[str, str, str]]:
-    edges: list[tuple[str, str, str]] = []
-    for reply in session.liveliness().get("**"):
-        sample = reply.ok
-        if not sample:
-            continue
-
-        parts = str(sample.key_expr).split("/")
-        if len(parts) == 3:
-            node, direction, channel = parts
-            edges.append((node, direction, channel))
-
-    return sorted(edges)
 
 
 def __write_mermaid(edges: list[tuple[str, str, str]], mermaid_path: str) -> None:
@@ -41,18 +40,18 @@ def __write_mermaid(edges: list[tuple[str, str, str]], mermaid_path: str) -> Non
             subscribers.setdefault(channel, []).append(node)
 
     lines = ["```mermaid", "graph TD"]
-
-    # Define channels as hexagonal nodes.
     channels = publishers.keys() | subscribers.keys()
+
+    # Define channels as hexagonal nodes
     for channel in channels:
         lines.append(f"    {channel}{{{{{channel}}}}}")
 
-    # Connect publishers -> channels.
+    # Connect publishers to channels
     for channel, publisher_nodes in publishers.items():
         for publisher in publisher_nodes:
             lines.append(f"    {publisher} --> {channel}")
 
-    # Connect channels -> subscribers.
+    # Connect channels to subscribers
     for channel, subscriber_nodes in subscribers.items():
         for subscriber in subscriber_nodes:
             lines.append(f"    {channel} --> {subscriber}")
