@@ -62,12 +62,6 @@ class Twist(Message):
     angular: Velocity
 
 
-class Acceleration(Message):
-    x: float
-    y: float
-    z: float
-
-
 class Effort(Message):
     """A force or torque."""
 
@@ -81,10 +75,12 @@ class Wrench(Message):
     torque: Effort
 
 
-class Joint(Message):
-    """A joint state or command."""
-
+class JointCommand(Message):
     name: str
     position: float = 0.0
     velocity: float = 0.0
     effort: float = 0.0
+
+
+class JointCommandList(Message):
+    commands: list[JointCommand]
