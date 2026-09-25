@@ -75,12 +75,10 @@ class Wrench(Message):
     torque: Effort
 
 
-class JointCommand(Message):
-    name: str
-    position: float = 0.0
-    velocity: float = 0.0
-    effort: float = 0.0
+class Command(Message):
+    """A command for controlling a robot's joints."""
 
-
-class JointCommandList(Message):
-    commands: list[JointCommand]
+    name: list[str]
+    position: list[float] = []
+    velocity: list[float] = []
+    effort: list[float] = []
