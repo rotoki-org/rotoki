@@ -1,6 +1,7 @@
 """Common robotics message definitions and functions."""
 
 from datetime import datetime
+from typing import Self
 
 import msgspec
 import zenoh
@@ -13,8 +14,11 @@ class Message(msgspec.Struct):
         return msgspec.msgpack.encode(self)
 
     @classmethod
-    def decode(cls, sample: zenoh.Sample) -> "Message":
-        return msgspec.msgpack.decode(sample.payload.to_bytes(), type=cls)
+    def decode(cls, sample: zenoh.Sample) -> Self:
+        return msgspec.msgpack.decode(
+            sample.payload.to_bytes(),
+            type=cls,
+        )
 
     @classmethod
     def timestamp(cls, sample: zenoh.Sample) -> datetime | None:
@@ -73,12 +77,3 @@ class Effort(Message):
 class Wrench(Message):
     force: Effort
     torque: Effort
-
-
-class Command(Message):
-    """A command for controlling a robot's joints."""
-
-    name: list[str]
-    position: list[float] = []
-    velocity: list[float] = []
-    effort: list[float] = []
