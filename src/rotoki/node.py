@@ -10,9 +10,11 @@ from .message import Message
 
 
 class Node:
-    def __init__(self, name: str, active: bool | None = None):
+    def __init__(
+        self, name: str, active: bool | None = None, config: zenoh.Config | None = None
+    ):
         self.name = name
-        self.session = zenoh.open(zenoh.Config())
+        self.session = zenoh.open(config if config is not None else zenoh.Config())
         self.active = active if active is not None else True
         self.liveliness_tokens: list[zenoh.LivelinessToken] = []
         self.publishers: dict[str, zenoh.Publisher] = {}
