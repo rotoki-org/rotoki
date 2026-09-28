@@ -2,6 +2,8 @@
 
 import mujoco
 import mujoco_menagerie as mm
+import numpy as np
+import numpy.typing as npt
 import viser
 from mjviser import Viewer
 
@@ -25,3 +27,20 @@ def simulate_robot(
     server = viser.ViserServer()
     Viewer(model, data, server=server).run()
     return model, data, server
+
+
+def get_actuator_ids(model: mujoco.MjModel, names: list[str]) -> npt.NDArray[np.intp]:
+    """Resolve actuator names to ids once so they can be reused by apply_controls."""
+    return np.array([model.actuator(name).id for name in names], dtype=np.intp)
+
+
+def apply_controls(
+    data: mujoco.MjData,
+    ctrl: npt.ArrayLike,
+    actuator_ids: npt.NDArray[np.intp] | None = None,
+) -> None:
+    """Write control inputs to the simulated robot's actuators."""
+    if actuator_ids is None:
+        data.ctrl[:] = ctrl
+    else:
+        data.ctrl[actuator_ids] = ctrl

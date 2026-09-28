@@ -1,6 +1,28 @@
 from unittest.mock import MagicMock, patch
 
-from rotoki.simulator import simulate_robot
+import mujoco
+import numpy as np
+
+from rotoki.simulator import apply_controls, get_actuator_ids, simulate_robot
+
+XML = """
+<mujoco>
+  <worldbody>
+    <body>
+      <joint name="j0" type="hinge"/>
+      <geom size="0.1"/>
+      <body>
+        <joint name="j1" type="hinge"/>
+        <geom size="0.1"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="a0" joint="j0"/>
+    <motor name="a1" joint="j1"/>
+  </actuator>
+</mujoco>
+"""
 
 
 def test_simulate_robot():
@@ -22,3 +44,22 @@ def test_simulate_robot():
     mock_viewer.return_value.run.assert_called_once_with()
 
     assert result == (model, data, server)
+
+
+def test_apply_controls_all_actuators():
+    model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
+
+    apply_controls(data, [0.5, -0.25])
+
+    np.testing.assert_array_equal(data.ctrl, [0.5, -0.25])
+
+
+def test_apply_controls_by_id():
+    model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
+    actuator_ids = get_actuator_ids(model, ["a1"])
+
+    apply_controls(data, [2.0], actuator_ids)
+
+    np.testing.assert_array_equal(data.ctrl, [0.0, 2.0])
