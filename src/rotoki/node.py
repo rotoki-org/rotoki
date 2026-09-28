@@ -40,12 +40,12 @@ class Node:
     def schedule(self, period: float, callback, *args) -> asyncio.Task:
         """Schedules a periodic callback to be executed at the specified interval in seconds."""
         callback = partial(callback, *args)
-        task = asyncio.create_task(self._timer_loop(period, callback))
+        task = asyncio.create_task(self.__timer_loop(period, callback))
         self.timers.add(task)
         task.add_done_callback(self.timers.discard)
         return task
 
-    async def _timer_loop(
+    async def __timer_loop(
         self,
         period: float,
         callback: Callable[[], None],
