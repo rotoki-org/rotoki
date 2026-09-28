@@ -30,7 +30,7 @@ class Node:
             timestamp = self.session.new_timestamp()
             self.publishers[channel].put(data, timestamp=timestamp)
 
-    def receive(self, channel: str, function) -> None:
+    def receive(self, channel: str, function: Callable[[zenoh.Sample], None]) -> None:
         if self.active:
             self.session.declare_subscriber(channel, function)
             self.__declare_liveliness(f"{self.name}/receives from/{channel}")

@@ -1,5 +1,7 @@
 """Simulation utilities for MuJoCo robots."""
 
+from collections.abc import Callable
+
 import mujoco
 import mujoco_menagerie as mm
 import numpy as np
@@ -15,8 +17,9 @@ def get_robot_names() -> list[str]:
 def simulate_robot(
     robot_name: str | None = None,
     xml_path: str | None = None,
+    controller: Callable[[mujoco.MjModel, mujoco.MjData], None] | None = None,
 ) -> tuple[mujoco.MjModel, mujoco.MjData, viser.ViserServer]:
-    """Simulate a robot from either the MuJoCo Menagerie or a custom XML file."""
+    """Simulate and control a robot from either the MuJoCo Menagerie or a custom XML file."""
     if (robot_name is None) == (xml_path is None):
         raise ValueError("Provide exactly one of robot_name or xml_path")
     if robot_name is not None:
@@ -25,7 +28,13 @@ def simulate_robot(
         model = mujoco.MjModel.from_xml_path(xml_path)
     data = mujoco.MjData(model)
     server = viser.ViserServer()
-    Viewer(model, data, server=server).run()
+
+    def step(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+        if controller is not None:
+            controller(model, data)
+        mujoco.mj_step(model, data)
+
+    Viewer(model, data, step_fn=step, server=server).run()
     return model, data, server
 
 

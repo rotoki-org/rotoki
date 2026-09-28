@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import mujoco
 import numpy as np
@@ -40,10 +40,30 @@ def test_simulate_robot():
 
     mock_load.assert_called_once_with("unitree_go2")
     mock_data.assert_called_once_with(model)
-    mock_viewer.assert_called_once_with(model, data, server=server)
+    mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
     mock_viewer.return_value.run.assert_called_once_with()
 
     assert result == (model, data, server)
+
+
+def test_simulate_robot_controller():
+    model = mujoco.MjModel.from_xml_string(XML)
+
+    def controller(model, data):
+        apply_controls(data, [1.0, -1.0])
+
+    with (
+        patch("rotoki.simulator.mm.load", return_value=model),
+        patch("rotoki.simulator.viser.ViserServer"),
+        patch("rotoki.simulator.Viewer") as mock_viewer,
+    ):
+        _, data, _ = simulate_robot(robot_name="test", controller=controller)
+
+    step_fn = mock_viewer.call_args.kwargs["step_fn"]
+    step_fn(model, data)
+
+    np.testing.assert_array_equal(data.ctrl, [1.0, -1.0])
+    assert data.time == model.opt.timestep
 
 
 def test_apply_controls_all_actuators():
