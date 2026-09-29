@@ -1,4 +1,4 @@
-"""Schedules sending Position messages to two channels until interrupted with Ctrl+C."""
+"""Schedules sending Position messages asynchronously to two channels until interrupted with Ctrl+C."""
 
 import asyncio
 
