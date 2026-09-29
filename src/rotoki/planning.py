@@ -9,7 +9,7 @@ import numpy.typing as npt
 from ompl import base as ob
 from ompl import geometric as og
 
-from rotoki import Pose
+from rotoki import JointState, Pose, Trajectory
 
 
 class PlanningError(RuntimeError):
@@ -111,6 +111,7 @@ def plan_path(
     goal_state = cast(ob.RealVectorStateType, space.allocState())
     goal_state[0 : model.nq] = goal.tolist()
     setup.setStartAndGoalStates(start_state, goal_state)
+    setup.getSpaceInformation().setStateValidityCheckingResolution(0.001)
     setup.setPlanner(getattr(og, planner)(setup.getSpaceInformation()))
 
     setup.solve(timeout)
@@ -127,19 +128,16 @@ def plan_path(
     )
 
 
-def time_path(
-    path: npt.ArrayLike, max_velocity: npt.ArrayLike = 1.0
-) -> npt.NDArray[np.float64]:
-    """Returns a time in seconds for each waypoint so no joint exceeds its maximum velocity."""
+def time_path(path: npt.ArrayLike, max_velocity: npt.ArrayLike = 1.0) -> Trajectory:
+    """Returns a trajectory that times each waypoint so no joint exceeds its maximum velocity."""
     path = np.asarray(path, dtype=np.float64)
     segment_times = np.max(np.abs(np.diff(path, axis=0)) / max_velocity, axis=1)
-    return np.concatenate([[0.0], np.cumsum(segment_times)])
+    times = np.concatenate([[0.0], np.cumsum(segment_times)])
+    return Trajectory([JointState(q.tolist()) for q in path], times.tolist())
 
 
-def sample_path(
-    path: npt.ArrayLike, times: npt.ArrayLike, time: float
-) -> npt.NDArray[np.float64]:
+def sample_path(trajectory: Trajectory, time: float) -> npt.NDArray[np.float64]:
     """Returns joint positions linearly interpolated between waypoints at a time in seconds."""
-    path = np.asarray(path, dtype=np.float64)
-    times = np.asarray(times, dtype=np.float64)
+    path = np.array([state.positions for state in trajectory.states])
+    times = trajectory.times
     return np.array([np.interp(time, times, path[:, j]) for j in range(path.shape[1])])

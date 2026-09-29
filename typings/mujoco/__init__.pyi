@@ -11,6 +11,14 @@ class mjtJoint(enum.IntEnum):
     mjJNT_SLIDE = 2
     mjJNT_HINGE = 3
 
+class mjtTrn(enum.IntEnum):
+    mjTRN_JOINT = 0
+    mjTRN_JOINTINPARENT = 1
+    mjTRN_SLIDERCRANK = 2
+    mjTRN_TENDON = 3
+    mjTRN_SITE = 4
+    mjTRN_BODY = 5
+
 class mjtObj(enum.IntEnum):
     mjOBJ_BODY = 1
     mjOBJ_SITE = 6
@@ -29,8 +37,11 @@ class MjModel:
     nu: int
     opt: MjOption
     jnt_type: npt.NDArray[np.int32]
+    jnt_qposadr: npt.NDArray[np.int32]
     jnt_limited: npt.NDArray[np.uint8]
     jnt_range: npt.NDArray[np.float64]
+    actuator_trntype: npt.NDArray[np.int32]
+    actuator_trnid: npt.NDArray[np.int32]
     def actuator(self, name: str) -> _MjModelActuatorViews: ...
     def body(self, name: str) -> _MjModelBodyViews: ...
     @classmethod

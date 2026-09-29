@@ -48,11 +48,25 @@ class Orientation(Message):
 
 class Pose(Message):
     position: Position
-    orientation: Orientation
+    orientation: Orientation | None = None
 
 
 class Path(Message):
     poses: list[Pose]
+
+
+class JointState(Message):
+    positions: list[float]
+    velocities: list[float] | None = None
+    efforts: list[float] | None = None
+
+
+class Trajectory(Message):
+    """Joint states, the time in seconds to reach each one, and the actuators that drive them."""
+
+    states: list[JointState]
+    times: list[float]
+    actuator_ids: list[int] | None = None
 
 
 class Velocity(Message):

@@ -4,7 +4,14 @@ import mujoco
 import numpy as np
 import pytest
 
-from rotoki.planning import PlanningError, plan_path, sample_path, solve_ik, time_path
+from rotoki.message import JointState, Orientation, Pose, Position, Trajectory
+from rotoki.planning import (
+    PlanningError,
+    plan_path,
+    sample_path,
+    solve_ik,
+    time_path,
+)
 
 ARM = """
 <mujoco>
@@ -47,7 +54,7 @@ def tip_position(model, qpos):
 def test_solve_ik_position():
     model = mujoco.MjModel.from_xml_string(ARM)
 
-    qpos = solve_ik(model, [0.1, 0.1], "tip", [0.5, 0.5, 0])
+    qpos = solve_ik(model, [0.1, 0.1], "tip", Pose(Position(0.5, 0.5, 0)))
 
     np.testing.assert_allclose(tip_position(model, qpos), [0.5, 0.5, 0], atol=1e-4)
 
@@ -59,7 +66,9 @@ def test_solve_ik_pose():
     mujoco.mj_kinematics(model, data)
     body = model.body("lower").id
 
-    qpos = solve_ik(model, [0, 0], "lower", data.xpos[body], data.xquat[body])
+    goal = Pose(Position(*data.xpos[body]), Orientation(*data.xquat[body]))
+
+    qpos = solve_ik(model, [0, 0], "lower", goal)
 
     np.testing.assert_allclose(qpos, [0.3, -0.6], atol=1e-3)
 
@@ -68,7 +77,7 @@ def test_solve_ik_unreachable():
     model = mujoco.MjModel.from_xml_string(ARM)
 
     with pytest.raises(PlanningError):
-        solve_ik(model, [0.1, 0.1], "tip", [5, 0, 0], max_iterations=50)
+        solve_ik(model, [0.1, 0.1], "tip", Pose(Position(5, 0, 0)), max_iterations=50)
 
 
 def test_plan_path_around_wall():
@@ -102,15 +111,19 @@ def test_plan_path_goal_outside_limits():
 
 
 def test_time_path():
-    times = time_path([[0, 0], [1, -2], [1, -1]], 2.0)
+    trajectory = time_path([[0, 0], [1, -2], [1, -1]], 2.0)
 
-    np.testing.assert_allclose(times, [0, 1, 1.5])
+    assert [state.positions for state in trajectory.states] == [
+        [0, 0],
+        [1, -2],
+        [1, -1],
+    ]
+    np.testing.assert_allclose(trajectory.times, [0, 1, 1.5])
 
 
 def test_sample_path():
-    path = [[0, 0], [1, -2]]
-    times = [0, 1]
+    trajectory = Trajectory([JointState([0, 0]), JointState([1, -2])], [0, 1])
 
-    np.testing.assert_allclose(sample_path(path, times, -1), [0, 0])
-    np.testing.assert_allclose(sample_path(path, times, 0.25), [0.25, -0.5])
-    np.testing.assert_allclose(sample_path(path, times, 5), [1, -2])
+    np.testing.assert_allclose(sample_path(trajectory, -1), [0, 0])
+    np.testing.assert_allclose(sample_path(trajectory, 0.25), [0.25, -0.5])
+    np.testing.assert_allclose(sample_path(trajectory, 5), [1, -2])

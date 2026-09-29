@@ -9,6 +9,9 @@ import numpy.typing as npt
 import viser
 from mjviser import Viewer
 
+from .message import Pose, Trajectory
+from .planning import plan_path, sample_path, solve_ik, time_path
+
 
 def get_robot_names() -> list[str]:
     return mm.names()
@@ -71,13 +74,49 @@ def get_actuator_ids(model: mujoco.MjModel, names: list[str]) -> npt.NDArray[np.
     return np.array([model.actuator(name).id for name in names], dtype=np.intp)
 
 
+def get_joint_actuators(
+    model: mujoco.MjModel,
+) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
+    """Return ids of actuators that drive a single hinge or slide joint and that joint's qpos index."""
+    actuator_ids = [
+        i
+        for i in range(model.nu)
+        if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT
+        and model.jnt_type[model.actuator_trnid[i, 0]]
+        in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
+    ]
+    qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
+    return np.array(actuator_ids, dtype=np.intp), qpos_ids.astype(np.intp)
+
+
 def apply_controls(
     data: mujoco.MjData,
-    ctrl: npt.ArrayLike,
-    actuator_ids: npt.NDArray[np.intp] | None = None,
+    ctrl: npt.ArrayLike | Trajectory,
+    actuator_ids: npt.NDArray[np.intp] | list[int] | None = None,
 ) -> None:
-    """Write control inputs to the simulated robot's actuators."""
+    """Write control inputs, or a trajectory sampled at the current time, to the robot's actuators."""
+    if isinstance(ctrl, Trajectory):
+        if actuator_ids is None:
+            actuator_ids = ctrl.actuator_ids
+        ctrl = sample_path(ctrl, data.time)
     if actuator_ids is None:
         data.ctrl[:] = ctrl
     else:
         data.ctrl[actuator_ids] = ctrl
+
+
+def plan_trajectory(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    frame: str,
+    goal_pose: Pose,
+    max_velocity: npt.ArrayLike = 1.0,
+) -> Trajectory:
+    """Plan a timed collision-free path from the current joint positions to a frame's goal pose."""
+    joint_positions = get_joint_positions(data)
+    goal_state = solve_ik(model, joint_positions, frame, goal_pose)
+    path = plan_path(model, joint_positions, goal_state)
+    actuator_ids, qpos_ids = get_joint_actuators(model)
+    trajectory = time_path(path[:, qpos_ids], max_velocity)
+    trajectory.actuator_ids = actuator_ids.tolist()
+    return trajectory
