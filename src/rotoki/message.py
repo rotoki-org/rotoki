@@ -40,10 +40,10 @@ class Position(Message):
 class Orientation(Message):
     """A quaternion orientation."""
 
+    w: float
     x: float
     y: float
     z: float
-    w: float
 
 
 class Pose(Message):

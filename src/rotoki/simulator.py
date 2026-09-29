@@ -24,21 +24,42 @@ def load_robot(
         model = mm.load(robot_name)
     elif xml_path is not None:
         model = mujoco.MjModel.from_xml_path(xml_path)
-    return model, mujoco.MjData(model)
+    data = mujoco.MjData(model)
+    reset_keyframe(model, data)
+    return model, data
+
+
+def get_joint_positions(data: mujoco.MjData) -> npt.NDArray[np.float64]:
+    return data.qpos.copy()
+
+
+def get_ee_pose(
+    model: mujoco.MjModel, data: mujoco.MjData, body_name: str
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Return the position and orientation (quaternion) of the end-effector."""
+    body_id = model.body(body_name).id
+    position = data.xpos[body_id].copy()
+    orientation = data.xquat[body_id].copy()
+    return position, orientation
+
+
+def reset_keyframe(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+    """Reset the robot to the state defined in the first keyframe."""
+    mujoco.mj_resetDataKeyframe(model, data, 0)
 
 
 def view_simulation(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    controller: Callable[[mujoco.MjModel, mujoco.MjData], None] | None = None,
+    controller: Callable[[mujoco.MjData], None] | None = None,
     server: viser.ViserServer | None = None,
 ) -> viser.ViserServer:
-    """Simulate and control a robot in a viser web viewer until Ctrl+C."""
+    """Simulate and control a robot in a viser web viewer until interrupted with Ctrl+C."""
     server = server if server is not None else viser.ViserServer()
 
     def step(model: mujoco.MjModel, data: mujoco.MjData) -> None:
         if controller is not None:
-            controller(model, data)
+            controller(data)
         mujoco.mj_step(model, data)
 
     Viewer(model, data, step_fn=step, server=server).run()

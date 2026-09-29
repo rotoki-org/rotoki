@@ -1,11 +1,13 @@
 """Simulate a Franka Panda from MuJoCo Menagerie following a planned trajectory."""
 
-import mujoco
-import numpy as np
-
 from rotoki import (
+    Orientation,
+    Pose,
+    Position,
     apply_controls,
     get_actuator_ids,
+    get_ee_pose,
+    get_joint_positions,
     load_robot,
     plan_path,
     sample_path,
@@ -15,15 +17,17 @@ from rotoki import (
 )
 
 model, data = load_robot("franka_emika_panda")
-mujoco.mj_resetDataKeyframe(model, data, 0)
-home = data.qpos.copy()
+joint_positions = get_joint_positions(data)
+orientation = get_ee_pose(model, data, "hand")[1]
+goal_pose = Pose(Position(0.5, 0.5, 0.5), Orientation(*orientation))
+
 arm_actuator_ids = get_actuator_ids(model, [f"actuator{i}" for i in range(1, 8)])
-goal = solve_ik(model, home, "hand", [0.4, 0.3, 0.4], data.xquat[model.body("hand").id])
-path = np.vstack([plan_path(model, home, goal), plan_path(model, goal, home)[1:]])
+goal_state = solve_ik(model, joint_positions, "hand", goal_pose)
+path = plan_path(model, joint_positions, goal_state)
 times = time_path(path, max_velocity=0.5)
 
 
-def follow_path(model, data):
+def follow_path(data):
     apply_controls(data, sample_path(path, times, data.time)[:7], arm_actuator_ids)
 
 

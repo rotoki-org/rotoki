@@ -9,6 +9,8 @@ import numpy.typing as npt
 from ompl import base as ob
 from ompl import geometric as og
 
+from rotoki import Pose
+
 
 class PlanningError(RuntimeError):
     """Raised when no IK solution or collision-free path is found."""
@@ -18,8 +20,7 @@ def solve_ik(
     model: mujoco.MjModel,
     qpos: npt.ArrayLike,
     frame: str,
-    position: npt.ArrayLike,
-    quaternion: npt.ArrayLike | None = None,
+    goal: Pose,
     max_iterations: int = 500,
     tolerance: float = 1e-4,
 ) -> npt.NDArray[np.float64]:
@@ -29,13 +30,15 @@ def solve_ik(
         if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, frame) >= 0
         else "body"
     )
-    target_position = np.asarray(position, dtype=np.float64)
+    p, o = goal.position, goal.orientation
+    target_position = np.array([p.x, p.y, p.z], dtype=np.float64)
     target_rotation = mink.SO3(
-        np.asarray(
-            quaternion if quaternion is not None else [1, 0, 0, 0], dtype=np.float64
+        np.array(
+            [o.w, o.x, o.y, o.z] if o is not None else [1, 0, 0, 0],
+            dtype=np.float64,
         )
     )
-    orientation_cost = 0.0 if quaternion is None else 1.0
+    orientation_cost = 0.0 if goal.orientation is None else 1.0
 
     configuration = mink.Configuration(model, np.asarray(qpos, dtype=np.float64))
     task = mink.FrameTask(
@@ -50,7 +53,7 @@ def solve_ik(
     for _ in range(max_iterations):
         pose = configuration.get_transform_frame_to_world(frame, frame_type)
         error = np.linalg.norm(pose.translation() - target_position)
-        if quaternion is not None:
+        if goal.orientation is not None:
             error += np.linalg.norm((target_rotation.inverse() @ pose.rotation()).log())
         if error < tolerance:
             return configuration.q.copy()
