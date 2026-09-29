@@ -1,21 +1,20 @@
 """Simulate a Franka Panda from MuJoCo Menagerie following a planned trajectory."""
 
 import mujoco
-import mujoco_menagerie as mm
 import numpy as np
 
 from rotoki import (
     apply_controls,
     get_actuator_ids,
+    load_robot,
     plan_path,
     sample_path,
-    simulate_robot,
     solve_ik,
     time_path,
+    view_simulation,
 )
 
-model = mm.load("franka_emika_panda")
-data = mujoco.MjData(model)
+model, data = load_robot("franka_emika_panda")
 mujoco.mj_resetDataKeyframe(model, data, 0)
 home = data.qpos.copy()
 arm_actuator_ids = get_actuator_ids(model, [f"actuator{i}" for i in range(1, 8)])
@@ -30,4 +29,4 @@ def follow_path(model, data):
     apply_controls(data, sample_path(path, times, data.time)[:7], arm_actuator_ids)
 
 
-simulate_robot(robot_name="franka_emika_panda", controller=follow_path)
+view_simulation(model, data, controller=follow_path)

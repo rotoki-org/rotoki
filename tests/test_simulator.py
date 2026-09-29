@@ -3,7 +3,12 @@ from unittest.mock import ANY, MagicMock, patch
 import mujoco
 import numpy as np
 
-from rotoki.simulator import apply_controls, get_actuator_ids, simulate_robot
+from rotoki.simulator import (
+    apply_controls,
+    get_actuator_ids,
+    load_robot,
+    view_simulation,
+)
 
 XML = """
 <mujoco>
@@ -25,39 +30,43 @@ XML = """
 """
 
 
-def test_simulate_robot():
+def test_load_robot():
     model = MagicMock()
     data = MagicMock()
-    server = MagicMock()
 
     with (
         patch("rotoki.simulator.mm.load", return_value=model) as mock_load,
         patch("rotoki.simulator.mujoco.MjData", return_value=data) as mock_data,
-        patch("rotoki.simulator.viser.ViserServer", return_value=server),
-        patch("rotoki.simulator.Viewer") as mock_viewer,
     ):
-        result = simulate_robot(robot_name="unitree_go2")
+        result = load_robot(robot_name="unitree_go2")
 
     mock_load.assert_called_once_with("unitree_go2")
     mock_data.assert_called_once_with(model)
+    assert result == (model, data)
+
+
+def test_view_simulation():
+    model = MagicMock()
+    data = MagicMock()
+    server = MagicMock()
+
+    with patch("rotoki.simulator.Viewer") as mock_viewer:
+        result = view_simulation(model, data, server=server)
+
     mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
     mock_viewer.return_value.run.assert_called_once_with()
+    assert result is server
 
-    assert result == (model, data, server)
 
-
-def test_simulate_robot_controller():
+def test_view_simulation_controller():
     model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
 
     def controller(model, data):
         apply_controls(data, [1.0, -1.0])
 
-    with (
-        patch("rotoki.simulator.mm.load", return_value=model),
-        patch("rotoki.simulator.viser.ViserServer"),
-        patch("rotoki.simulator.Viewer") as mock_viewer,
-    ):
-        _, data, _ = simulate_robot(robot_name="test", controller=controller)
+    with patch("rotoki.simulator.Viewer") as mock_viewer:
+        view_simulation(model, data, controller=controller, server=MagicMock())
 
     step_fn = mock_viewer.call_args.kwargs["step_fn"]
     step_fn(model, data)
