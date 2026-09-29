@@ -9,9 +9,6 @@ import numpy.typing as npt
 import viser
 from mjviser import Viewer
 
-from .message import Pose, Trajectory
-from .planning import plan_path, sample_path, solve_ik, time_path
-
 
 def get_robot_names() -> list[str]:
     return mm.names()
@@ -87,44 +84,3 @@ def get_joint_actuators(
     ]
     qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
     return np.array(actuator_ids, dtype=np.intp), qpos_ids.astype(np.intp)
-
-
-def apply_controls(
-    data: mujoco.MjData,
-    ctrl: npt.ArrayLike | Trajectory,
-    actuator_ids: npt.NDArray[np.intp] | list[int] | None = None,
-) -> None:
-    """Write control inputs, or a trajectory sampled at the current time, to the robot's actuators."""
-    if isinstance(ctrl, Trajectory):
-        if actuator_ids is None:
-            actuator_ids = ctrl.actuator_ids
-        ctrl = sample_path(ctrl, data.time)
-    if actuator_ids is None:
-        data.ctrl[:] = ctrl
-    else:
-        data.ctrl[actuator_ids] = ctrl
-
-
-def plan_trajectory(
-    model: mujoco.MjModel,
-    data: mujoco.MjData,
-    frame: str,
-    goal_pose: Pose,
-    max_velocity: npt.ArrayLike = 1.0,
-) -> Trajectory:
-    """Plan a collision-free trajectory from the current joint positions to a frame's goal pose."""
-    joint_positions = get_joint_positions(data)
-
-    # Physics can push joints slightly past their limits, which the planner rejects
-    limited = model.jnt_limited.astype(bool)
-    qpos_limited = model.jnt_qposadr[limited]
-    joint_positions[qpos_limited] = np.clip(
-        joint_positions[qpos_limited], *model.jnt_range[limited].T
-    )
-
-    goal_state = solve_ik(model, joint_positions, frame, goal_pose)
-    path = plan_path(model, joint_positions, goal_state)
-    actuator_ids, qpos_ids = get_joint_actuators(model)
-    trajectory = time_path(path[:, qpos_ids], max_velocity)
-    trajectory.actuator_ids = actuator_ids.tolist()
-    return trajectory

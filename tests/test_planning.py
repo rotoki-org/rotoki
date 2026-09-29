@@ -7,11 +7,14 @@ import pytest
 from rotoki.message import JointState, Orientation, Pose, Position, Trajectory
 from rotoki.planning import (
     PlanningError,
+    apply_controls,
     plan_path,
+    plan_trajectory,
     sample_path,
     solve_ik,
     time_path,
 )
+from rotoki.simulator import get_actuator_ids
 
 ARM = """
 <mujoco>
@@ -27,6 +30,25 @@ ARM = """
       </body>
     </body>
   </worldbody>
+</mujoco>
+"""
+
+ACTUATED = """
+<mujoco>
+  <worldbody>
+    <body>
+      <joint name="j0" type="hinge"/>
+      <geom size="0.1"/>
+      <body>
+        <joint name="j1" type="hinge"/>
+        <geom size="0.1"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="a0" joint="j0"/>
+    <motor name="a1" joint="j1"/>
+  </actuator>
 </mujoco>
 """
 
@@ -121,3 +143,68 @@ def test_sample_path():
     np.testing.assert_allclose(sample_path(trajectory, -1), [0, 0])
     np.testing.assert_allclose(sample_path(trajectory, 0.25), [0.25, -0.5])
     np.testing.assert_allclose(sample_path(trajectory, 5), [1, -2])
+
+
+def test_apply_controls_all_actuators():
+    model = mujoco.MjModel.from_xml_string(ACTUATED)
+    data = mujoco.MjData(model)
+
+    apply_controls(data, [0.5, -0.25])
+
+    np.testing.assert_array_equal(data.ctrl, [0.5, -0.25])
+
+
+def test_apply_controls_by_id():
+    model = mujoco.MjModel.from_xml_string(ACTUATED)
+    data = mujoco.MjData(model)
+    actuator_ids = get_actuator_ids(model, ["a1"])
+
+    apply_controls(data, [2.0], actuator_ids)
+
+    np.testing.assert_array_equal(data.ctrl, [0.0, 2.0])
+
+
+def test_apply_controls_trajectory():
+    model = mujoco.MjModel.from_xml_string(ACTUATED)
+    data = mujoco.MjData(model)
+    data.time = 0.25
+    trajectory = Trajectory([JointState([0]), JointState([2])], [0, 1], [1])
+
+    apply_controls(data, trajectory)
+
+    np.testing.assert_array_equal(data.ctrl, [0.0, 0.5])
+
+
+def test_plan_trajectory():
+    model = mujoco.MjModel.from_xml_string(
+        """
+<mujoco>
+  <compiler angle="radian"/>
+  <worldbody>
+    <body>
+      <joint name="j0" type="hinge" axis="0 0 1" range="-1 1"/>
+      <geom type="capsule" fromto="0 0 0 0.5 0 0" size="0.05" contype="0"/>
+      <body pos="0.5 0 0">
+        <joint name="j1" type="hinge" axis="0 0 1" range="-2 2"/>
+        <geom type="capsule" fromto="0 0 0 0.5 0 0" size="0.05" contype="0"/>
+        <site name="tip" pos="0.5 0 0"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="a1" joint="j1"/>
+    <position name="a0" joint="j0"/>
+  </actuator>
+</mujoco>
+"""
+    )
+    data = mujoco.MjData(model)
+    # Start slightly past the joint limit, as physics can leave it
+    data.qpos[:] = [1.01, 0.1]
+
+    trajectory = plan_trajectory(model, data, "tip", Pose.from_xyz(0.5, 0.8, 0))
+
+    assert trajectory.actuator_ids == [0, 1]
+    data.qpos[:] = trajectory.states[-1].positions[::-1]
+    mujoco.mj_kinematics(model, data)
+    np.testing.assert_allclose(data.site("tip").xpos, [0.5, 0.8, 0], atol=1e-3)
