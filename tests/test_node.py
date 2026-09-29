@@ -1,3 +1,4 @@
+import time
 from unittest.mock import MagicMock, patch
 
 from rotoki.message import Message
@@ -40,3 +41,35 @@ def test_receive(mock_open):
         "test/channel",
         callback,
     )
+
+
+@patch("rotoki.node.zenoh.open")
+def test_context_manager_closes_session(mock_open):
+    session = MagicMock()
+
+    mock_open.return_value = session
+
+    with Node("node") as node:
+        assert node.active
+
+    session.close.assert_called_once()
+    assert not node.active
+
+
+@patch("rotoki.node.zenoh.open")
+def test_schedule_stops_on_deactivate(mock_open):
+    callback = MagicMock()
+
+    mock_open.return_value = MagicMock()
+
+    with Node("node") as node:
+        timer = node.schedule(0.01, callback, "arg")
+        time.sleep(0.05)
+
+    calls = callback.call_count
+    time.sleep(0.05)
+
+    assert not timer.is_alive()
+    assert calls > 0
+    assert callback.call_count == calls
+    callback.assert_called_with("arg")

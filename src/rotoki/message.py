@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Self
 
 import msgspec
+import numpy as np
 import zenoh
 
 
@@ -96,3 +97,62 @@ class Effort(Message):
 class Wrench(Message):
     force: Effort
     torque: Effort
+
+
+IMAGE_ENCODINGS: dict[str, tuple[type[np.generic], int]] = {
+    "mono8": (np.uint8, 1),
+    "mono16": (np.uint16, 1),
+    "rgb8": (np.uint8, 3),
+    "bgr8": (np.uint8, 3),
+    "rgba8": (np.uint8, 4),
+    "bgra8": (np.uint8, 4),
+}
+
+
+class Image(Message):
+    width: int
+    height: int
+    encoding: str
+    data: bytes
+
+    @classmethod
+    def from_array(cls, pixels: np.ndarray, encoding: str = "rgb8") -> Self:
+        """Create an image from a (height, width) or (height, width, channels) array."""
+        dtype, channels = IMAGE_ENCODINGS[encoding]
+        shape = pixels.shape[:2] if channels == 1 else (*pixels.shape[:2], channels)
+        if pixels.shape != shape:
+            raise ValueError(f"{encoding} expects shape {shape}, got {pixels.shape}")
+        height, width = shape[:2]
+        return cls(width, height, encoding, pixels.astype(dtype, copy=False).tobytes())
+
+    def to_array(self) -> np.ndarray:
+        """Return the pixels as a read-only (height, width) or (height, width, channels) array."""
+        dtype, channels = IMAGE_ENCODINGS[self.encoding]
+        shape = (
+            (self.height, self.width)
+            if channels == 1
+            else (self.height, self.width, channels)
+        )
+        return np.frombuffer(self.data, dtype).reshape(shape)
+
+
+class PointCloud(Message):
+    fields: list[str]
+    count: int
+    data: bytes
+
+    @classmethod
+    def from_array(cls, points: np.ndarray, fields: list[str] | None = None) -> Self:
+        """Create a point cloud from a (count, len(fields)) array, with fields defaulting to x, y, z."""
+        fields = fields if fields is not None else ["x", "y", "z"]
+        if points.ndim != 2 or points.shape[1] != len(fields):
+            raise ValueError(
+                f"{fields} expects shape (count, {len(fields)}), got {points.shape}"
+            )
+        return cls(fields, len(points), points.astype(np.float32, copy=False).tobytes())
+
+    def to_array(self) -> np.ndarray:
+        """Return the points as a read-only (count, len(fields)) float32 array."""
+        return np.frombuffer(self.data, np.float32).reshape(
+            self.count, len(self.fields)
+        )

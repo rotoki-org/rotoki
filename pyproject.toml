@@ -11,6 +11,7 @@ dependencies = [
     "msgspec>=0.21.1",
     "mujoco>=3.10.0",
     "mujoco-menagerie>=2026.9.1",
+    "numpy>=2.4.6",
     "ompl>=2.0.1",
     "viser>=1.0.30",
 ]

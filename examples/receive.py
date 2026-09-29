@@ -2,6 +2,7 @@
 
 from rotoki import Node, Position
 
-node = Node("receiver")
-node.receive("channel_0", lambda message: print(Position.decode(message)))
-node.receive("channel_1", lambda message: print(Position.decode(message)))
+with Node("receiver") as node:
+    node.receive("channel_0", lambda message: print(Position.decode(message)))
+    node.receive("channel_1", lambda message: print(Position.decode(message)))
+    node.spin()

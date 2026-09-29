@@ -1,8 +1,9 @@
 """Togglable node capable of sending and receiving messages using Zenoh."""
 
-import asyncio
+import threading
 from collections.abc import Callable
 from functools import partial
+from typing import Self
 
 import zenoh
 
@@ -18,10 +19,17 @@ class Node:
         self.active = active if active is not None else True
         self.liveliness_tokens: list[zenoh.LivelinessToken] = []
         self.publishers: dict[str, zenoh.Publisher] = {}
-        self.timers: set[asyncio.Task] = set()
+        self.timers: list[threading.Thread] = []
+        self.stopping = threading.Event()
 
         if self.active:
             self.__declare_liveliness(self.name)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.deactivate()
 
     def send(self, channel: str, message: Message | bytes) -> None:
         """Sends a message, or an already encoded payload, to a channel."""
@@ -38,30 +46,42 @@ class Node:
             self.session.declare_subscriber(channel, function)
             self.__declare_liveliness(f"{self.name}/receives from/{channel}")
 
-    def schedule(self, period: float, callback, *args) -> asyncio.Task:
-        """Schedules a periodic callback to be executed at the specified interval in seconds."""
+    def schedule(self, period: float, callback, *args) -> threading.Thread:
+        """Schedules a periodic callback, on its own thread, to be executed at the specified interval in seconds."""
         callback = partial(callback, *args)
-        task = asyncio.create_task(self.__timer_loop(period, callback))
-        self.timers.add(task)
-        task.add_done_callback(self.timers.discard)
-        return task
+        timer = threading.Thread(
+            target=self.__timer_loop, args=(period, callback), daemon=True
+        )
+        self.timers.append(timer)
+        timer.start()
+        return timer
 
-    async def __timer_loop(
-        self,
-        period: float,
-        callback: Callable[[], None],
-    ) -> None:
-        while True:
+    def spin(self) -> None:
+        """Blocks until interrupted with Ctrl+C or the node is deactivated."""
+        try:
+            while not self.stopping.wait(0.1):
+                pass
+        except KeyboardInterrupt:
+            pass
+
+    def __timer_loop(self, period: float, callback: Callable[[], None]) -> None:
+        while not self.stopping.is_set():
             callback()
-            await asyncio.sleep(period)
+            self.stopping.wait(period)
 
     def activate(self) -> None:
         if not self.active:
             self.session = zenoh.open(zenoh.Config())
+            self.stopping.clear()
             self.active = True
 
     def deactivate(self) -> None:
         if self.active:
+            self.stopping.set()
+            for timer in self.timers:
+                if timer is not threading.current_thread():
+                    timer.join()
+            self.timers.clear()
             self.session.close()
             self.liveliness_tokens.clear()
             self.publishers.clear()

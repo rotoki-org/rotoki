@@ -445,6 +445,7 @@ dependencies = [
     { name = "msgspec" },
     { name = "mujoco" },
     { name = "mujoco-menagerie" },
+    { name = "numpy" },
     { name = "ompl" },
     { name = "viser" },
 ]
@@ -464,6 +465,7 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.21.1" },
     { name = "mujoco", specifier = ">=3.10.0" },
     { name = "mujoco-menagerie", specifier = ">=2026.9.1" },
+    { name = "numpy", specifier = ">=2.4.6" },
     { name = "ompl", specifier = ">=2.0.1" },
     { name = "viser", specifier = ">=1.0.30" },
 ]
