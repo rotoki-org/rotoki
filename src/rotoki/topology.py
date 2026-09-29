@@ -1,4 +1,4 @@
-from pathlib import Path
+import pathlib
 
 import zenoh
 
@@ -58,6 +58,6 @@ def write_mermaid(edges: list[tuple[str, str, str]], mermaid_path: str) -> None:
 
     lines.append("```")
 
-    path = Path(mermaid_path)
+    path = pathlib.Path(mermaid_path)
     path.write_text("\n".join(lines))
     print(f"Mermaid diagram written to {path.absolute()}")

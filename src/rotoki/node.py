@@ -23,12 +23,13 @@ class Node:
         if self.active:
             self.__declare_liveliness(self.name)
 
-    def send(self, channel: str, message: Message) -> None:
+    def send(self, channel: str, message: Message | bytes) -> None:
+        """Sends a message, or an already encoded payload, to a channel."""
         if self.active:
             if channel not in self.publishers:
                 self.publishers[channel] = self.session.declare_publisher(channel)
                 self.__declare_liveliness(f"{self.name}/sends to/{channel}")
-            data = message.encode()
+            data = message if isinstance(message, bytes) else message.encode()
             timestamp = self.session.new_timestamp()
             self.publishers[channel].put(data, timestamp=timestamp)
 
