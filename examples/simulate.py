@@ -18,8 +18,6 @@ model, data = load_robot("franka_emika_panda")
 mujoco.mj_resetDataKeyframe(model, data, 0)
 home = data.qpos.copy()
 arm_actuator_ids = get_actuator_ids(model, [f"actuator{i}" for i in range(1, 8)])
-
-# Move the hand to the side while keeping it pointing down
 goal = solve_ik(model, home, "hand", [0.4, 0.3, 0.4], data.xquat[model.body("hand").id])
 path = np.vstack([plan_path(model, home, goal), plan_path(model, goal, home)[1:]])
 times = time_path(path, max_velocity=0.5)

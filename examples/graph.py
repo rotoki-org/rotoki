@@ -2,4 +2,4 @@
 
 from rotoki.topology import graph_nodes
 
-print(graph_nodes(mermaid_path="graph.md"))
+graph_nodes(mermaid_path="graph.md")
