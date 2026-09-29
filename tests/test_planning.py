@@ -96,18 +96,12 @@ def test_plan_path_around_wall():
             assert np.all(data.contact.dist[: data.ncon] > -1e-4)
 
 
-def test_plan_path_goal_in_collision():
+@pytest.mark.parametrize("goal", [[0, 0], [2, 0]])
+def test_plan_path_invalid_goal(goal):
     model = mujoco.MjModel.from_xml_string(BALL)
 
     with pytest.raises(PlanningError, match="goal"):
-        plan_path(model, [-0.5, 0], [0, 0])
-
-
-def test_plan_path_goal_outside_limits():
-    model = mujoco.MjModel.from_xml_string(BALL)
-
-    with pytest.raises(PlanningError, match="goal"):
-        plan_path(model, [-0.5, 0], [2, 0])
+        plan_path(model, [-0.5, 0], goal)
 
 
 def test_time_path():

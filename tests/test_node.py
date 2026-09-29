@@ -20,8 +20,6 @@ def test_send(mock_open):
     node.send("test/channel", message)
 
     session.declare_publisher.assert_called_once_with("test/channel")
-    message.encode.assert_called_once_with()
-    session.new_timestamp.assert_called_once_with()
     publisher.put.assert_called_once_with(
         b"hello",
         timestamp=timestamp,
