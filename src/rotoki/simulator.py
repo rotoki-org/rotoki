@@ -112,8 +112,16 @@ def plan_trajectory(
     goal_pose: Pose,
     max_velocity: npt.ArrayLike = 1.0,
 ) -> Trajectory:
-    """Plan a timed collision-free path from the current joint positions to a frame's goal pose."""
+    """Plan a collision-free trajectory from the current joint positions to a frame's goal pose."""
     joint_positions = get_joint_positions(data)
+
+    # Physics can push joints slightly past their limits, which the planner rejects
+    limited = model.jnt_limited.astype(bool)
+    qpos_limited = model.jnt_qposadr[limited]
+    joint_positions[qpos_limited] = np.clip(
+        joint_positions[qpos_limited], *model.jnt_range[limited].T
+    )
+
     goal_state = solve_ik(model, joint_positions, frame, goal_pose)
     path = plan_path(model, joint_positions, goal_state)
     actuator_ids, qpos_ids = get_joint_actuators(model)

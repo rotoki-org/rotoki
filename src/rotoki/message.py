@@ -50,6 +50,11 @@ class Pose(Message):
     position: Position
     orientation: Orientation | None = None
 
+    @classmethod
+    def from_xyz(cls, x: float, y: float, z: float) -> Self:
+        """Create a pose from an xyz position."""
+        return cls(Position(x, y, z))
+
 
 class Path(Message):
     poses: list[Pose]
