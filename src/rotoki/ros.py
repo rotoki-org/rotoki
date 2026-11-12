@@ -1,5 +1,6 @@
-"""Bridge between rotoki and ROS 2 nodes on rmw_zenoh, connecting to its router by default."""
+"""Bridge to ROS 2 nodes on rmw_zenoh."""
 
+import itertools
 import os
 import time
 from collections.abc import Callable
@@ -46,11 +47,32 @@ ROS_TYPES: dict[type[Message], str] = {
     Image: "sensor_msgs/msg/Image",
     PointCloud: "sensor_msgs/msg/PointCloud2",
 }
-"""The ROS message type each message type is exchanged as."""
+
+DEFAULT_QOS_FIELDS = {
+    "reliability": "",  # reliable
+    "durability": "",  # volatile
+    "history,depth": ",10",  # keep last 10
+    "deadline sec,nsec": ",",  # none
+    "lifespan sec,nsec": ",",  # infinite
+    "liveliness,lease sec,nsec": ",,",  # automatic, infinite
+}
+"""Default QoS as rmw_zenoh encodes it, where blank means default, though depth is always written."""
+
+DEFAULT_QOS = ":".join(DEFAULT_QOS_FIELDS.values())
+
+
+def is_ros_name(name: str) -> bool:
+    """Letters, digits, and underscores, not starting with a digit."""
+    return name.isascii() and name.isidentifier()
+
+
+def is_ros_topic(topic: str) -> bool:
+    """ROS names separated by slashes, with an optional leading slash."""
+    return all(is_ros_name(part) for part in topic.removeprefix("/").split("/"))
 
 
 def ros_config(router: str = ROUTER) -> zenoh.Config:
-    """A Zenoh config matching rmw_zenoh's default session config, which connects to its router."""
+    """rmw_zenoh's default session config."""
     config = zenoh.Config()
     config.insert_json5("mode", '"peer"')
     config.insert_json5("connect/endpoints", f'["{router}"]')
@@ -59,21 +81,19 @@ def ros_config(router: str = ROUTER) -> zenoh.Config:
 
 
 def topic_key(topic: str, message_type: type[Message], domain_id: int = 0) -> str:
-    """The key expression rmw_zenoh uses for a topic: <domain>/<topic>/<type>/<type hash>."""
-    ros_type = ROS_TYPES[message_type]
-    package, interface, name = ros_type.split("/")
-    type_hash = TYPESTORE.hash_rihs01(ros_type)
-    return f"{domain_id}/{topic.strip('/')}/{package}::{interface}::dds_::{name}_/{type_hash}"
+    """<domain>/<topic>/<type>/<type hash>, as rmw_zenoh keys topics."""
+    ros_type, type_hash = _ros_type(message_type)
+    return f"{domain_id}/{topic.strip('/')}/{ros_type}/{type_hash}"
 
 
 def encode(message: Message, frame_id: str = "", stamp: int | None = None) -> bytes:
-    """Serialize a message as its ROS equivalent in CDR, stamping any header with nanoseconds since the epoch."""
+    """Serialize as the ROS equivalent in CDR. stamp is in nanoseconds since the epoch."""
     ros_message = to_ros(message, frame_id, stamp)
     return bytes(TYPESTORE.serialize_cdr(ros_message, ros_message.__msgtype__))
 
 
 def decode[M: Message](payload: bytes, message_type: type[M]) -> M:
-    """Deserialize a CDR payload of the ROS equivalent of a message type, ignoring trailing padding."""
+    """Deserialize CDR, ignoring trailing padding, which Fast CDR can leave more of than rosbags allows."""
     if len(payload) < 4 or payload[:2] not in (b"\x00\x00", b"\x00\x01"):
         raise ValueError("invalid or unsupported CDR encapsulation")
     msgdef = TYPESTORE.get_msgdef(ROS_TYPES[message_type])
@@ -83,7 +103,7 @@ def decode[M: Message](payload: bytes, message_type: type[M]) -> M:
 
 
 def to_ros(message: Message, frame_id: str = "", stamp: int | None = None) -> Any:
-    """Convert a message to its ROS equivalent, filling any header with a frame and stamp."""
+
     header = _header(frame_id, time.time_ns() if stamp is None else stamp)
     match message:
         case Position(x, y, z):
@@ -161,14 +181,14 @@ def to_ros(message: Message, frame_id: str = "", stamp: int | None = None) -> An
 
 
 def from_ros[M: Message](ros_message: Any, message_type: type[M]) -> M:
-    """Convert a ROS message to the given message type, dropping any header."""
+
     if message_type not in _FROM_ROS:
         raise TypeError(f"no ROS equivalent for {message_type.__name__}")
     return cast(M, _FROM_ROS[message_type](ros_message))
 
 
 class RosNode(Node):
-    """A node that also exchanges messages with ROS 2 nodes on rmw_zenoh, connecting to its router by default."""
+    """A node that exchanges messages with, and is discoverable by, ROS 2 nodes on rmw_zenoh."""
 
     def __init__(
         self,
@@ -177,13 +197,19 @@ class RosNode(Node):
         config: zenoh.Config | None = None,
         domain_id: int = 0,
     ):
-        super().__init__(name, active, config if config is not None else ros_config())
+        if not is_ros_name(name):
+            raise ValueError(f"invalid ROS node name {name!r}")
         self.domain_id = domain_id
         self.sequence_numbers: dict[str, int] = {}
         self.gids: dict[str, bytes] = {}
+        self.ros_entities: set[tuple[str, str]] = set()
+        self.entity_ids = itertools.count(1)
+        super().__init__(name, active, config if config is not None else ros_config())
 
     def send_ros(self, topic: str, message: Message, frame_id: str = "") -> None:
-        """Publishes a message to a ROS topic as its ROS equivalent."""
+        if not self.active:
+            return
+        self.__declare_entity("MP", topic, type(message))
         key = topic_key(topic, type(message), self.domain_id)
         stamp = time.time_ns()
         sequence_number = self.sequence_numbers.get(key, 0) + 1
@@ -198,20 +224,59 @@ class RosNode(Node):
     def receive_ros[M: Message](
         self, topic: str, message_type: type[M], function: Callable[[M], None]
     ) -> None:
-        """Calls a function with each message published to a ROS topic, converted to the message type."""
+        if not self.active:
+            return
+        self.__declare_entity("MS", topic, message_type)
         key = topic_key(topic, message_type, self.domain_id)
         self.receive(
             key,
             lambda sample: function(decode(sample.payload.to_bytes(), message_type)),
         )
 
+    def deactivate(self) -> None:
+        super().deactivate()
+        self.ros_entities.clear()
+
+    def _declare_liveliness(self, token_name: str) -> None:
+        """Also declares the node in rmw_zenoh's format."""
+        super()._declare_liveliness(token_name)
+        if token_name == self.name:
+            super()._declare_liveliness(f"{self.__token_prefix(0)}/NN/%/%/{self.name}")
+
+    def __declare_entity(
+        self, kind: str, topic: str, message_type: type[Message]
+    ) -> None:
+        """Declares a publisher (MP) or subscriber (MS) once per topic."""
+        if not is_ros_topic(topic):
+            raise ValueError(f"invalid ROS topic name {topic!r}")
+        entity = (kind, topic_key(topic, message_type, self.domain_id))
+        if entity not in self.ros_entities:
+            self.ros_entities.add(entity)
+            ros_type, type_hash = _ros_type(message_type)
+            name = "%" + topic.strip("/").replace("/", "%")
+            super()._declare_liveliness(
+                f"{self.__token_prefix(next(self.entity_ids))}/{kind}/%/%/{self.name}"
+                f"/{name}/{ros_type}/{type_hash}/{DEFAULT_QOS}"
+            )
+
+    def __token_prefix(self, entity_id: int) -> str:
+
+        return f"@ros2_lv/{self.domain_id}/{self.session.zid()}/0/{entity_id}"
+
 
 def attachment(sequence_number: int, timestamp: int, gid: bytes) -> bytes:
-    """The metadata rmw_zenoh attaches to each sample, which ROS subscribers expect."""
+    """Per-sample metadata that ROS subscribers expect."""
     data = z_serialize(
         (Int64(sequence_number), Int64(timestamp), [UInt8(b) for b in gid])
     )
     return data.to_bytes()
+
+
+def _ros_type(message_type: type[Message]) -> tuple[str, str]:
+    """(pkg::msg::dds_::Name_, type hash)"""
+    ros_type = ROS_TYPES[message_type]
+    package, interface, name = ros_type.split("/")
+    return f"{package}::{interface}::dds_::{name}_", TYPESTORE.hash_rihs01(ros_type)
 
 
 def _header(frame_id: str, stamp: int) -> Any:
@@ -252,7 +317,7 @@ def _trajectory(m: Any) -> Trajectory:
 
 
 def _image(m: Any) -> Image:
-    """Strips any row padding and converts big endian pixels to little endian."""
+    """Strips row padding and converts to little endian."""
     data = m.data.tobytes()
     if m.encoding in IMAGE_ENCODINGS and m.height:
         dtype, channels = IMAGE_ENCODINGS[m.encoding]
@@ -278,11 +343,10 @@ _POINT_FIELD_TYPES = {
     10: "u8",
     11: "?",
 }
-"""NumPy types of the PointField datatypes."""
 
 
 def _point_cloud(m: Any) -> PointCloud:
-    """Reads every field as float32, whatever its type, offset, or padding."""
+    """Reads any field types, offsets, and padding as float32."""
     if any(field.count != 1 for field in m.fields):
         raise ValueError("point fields with a count other than 1 are not supported")
     order = ">" if m.is_bigendian else "<"

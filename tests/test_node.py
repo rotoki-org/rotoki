@@ -58,6 +58,23 @@ def test_context_manager_closes_session(mock_open):
 
 
 @patch("rotoki.node.zenoh.open")
+def test_activate_restores_liveliness(mock_open):
+    session = MagicMock()
+    mock_open.return_value = session
+
+    node = Node("node")
+    node.deactivate()
+    node.activate()
+
+    declare_token = session.liveliness.return_value.declare_token
+    assert [call.args for call in declare_token.call_args_list] == [
+        ("node",),
+        ("node",),
+    ]
+    assert node.active
+
+
+@patch("rotoki.node.zenoh.open")
 def test_schedule_stops_on_deactivate(mock_open):
     callback = MagicMock()
 

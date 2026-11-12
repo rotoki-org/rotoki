@@ -24,7 +24,7 @@ class Node:
         self.stopping = threading.Event()
 
         if self.active:
-            self.__declare_liveliness(self.name)
+            self._declare_liveliness(self.name)
 
     def __enter__(self) -> Self:
         return self
@@ -38,11 +38,11 @@ class Node:
         message: Message | bytes,
         attachment: bytes | None = None,
     ) -> None:
-        """Sends a message, or an already encoded payload, to a channel, with optional attached metadata."""
+        """Sends a message, or an already encoded payload, to a channel."""
         if self.active:
             if channel not in self.publishers:
                 self.publishers[channel] = self.session.declare_publisher(channel)
-                self.__declare_liveliness(f"{self.name}/sends to/{channel}")
+                self._declare_liveliness(f"{self.name}/sends to/{channel}")
             data = message if isinstance(message, bytes) else message.encode()
             timestamp = self.session.new_timestamp()
             self.publishers[channel].put(
@@ -52,7 +52,7 @@ class Node:
     def receive(self, channel: str, function: Callable[[zenoh.Sample], None]) -> None:
         if self.active:
             self.session.declare_subscriber(channel, function)
-            self.__declare_liveliness(f"{self.name}/receives from/{channel}")
+            self._declare_liveliness(f"{self.name}/receives from/{channel}")
 
     def schedule(self, period: float, callback, *args) -> threading.Thread:
         """Schedules a periodic callback, on its own thread, to be executed at the specified interval in seconds."""
@@ -82,6 +82,7 @@ class Node:
             self.session = zenoh.open(self.__new_config())
             self.stopping.clear()
             self.active = True
+            self._declare_liveliness(self.name)
 
     def deactivate(self) -> None:
         if self.active:
@@ -96,11 +97,11 @@ class Node:
             self.active = False
 
     def __new_config(self) -> zenoh.Config:
-        """A fresh copy of the node's config, since opening a session consumes it."""
+        """A copy, since opening a session consumes the config."""
         if self.config is None:
             return zenoh.Config()
         return zenoh.Config.from_json5(str(self.config))
 
-    def __declare_liveliness(self, token_name: str):
+    def _declare_liveliness(self, token_name: str) -> None:
         token = self.session.liveliness().declare_token(token_name)
         self.liveliness_tokens.append(token)
