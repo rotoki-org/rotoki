@@ -23,6 +23,7 @@ def test_send(mock_open):
     session.declare_publisher.assert_called_once_with("test/channel")
     publisher.put.assert_called_once_with(
         b"hello",
+        attachment=None,
         timestamp=timestamp,
     )
 

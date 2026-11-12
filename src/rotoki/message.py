@@ -65,6 +65,7 @@ class JointState(Message):
     positions: list[float]
     velocities: list[float] | None = None
     efforts: list[float] | None = None
+    names: list[str] | None = None
 
 
 class Trajectory(Message):

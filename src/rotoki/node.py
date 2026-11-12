@@ -15,7 +15,8 @@ class Node:
         self, name: str, active: bool | None = None, config: zenoh.Config | None = None
     ):
         self.name = name
-        self.session = zenoh.open(config if config is not None else zenoh.Config())
+        self.config = config
+        self.session = zenoh.open(self.__new_config())
         self.active = active if active is not None else True
         self.liveliness_tokens: list[zenoh.LivelinessToken] = []
         self.publishers: dict[str, zenoh.Publisher] = {}
@@ -31,15 +32,22 @@ class Node:
     def __exit__(self, *exc_info) -> None:
         self.deactivate()
 
-    def send(self, channel: str, message: Message | bytes) -> None:
-        """Sends a message, or an already encoded payload, to a channel."""
+    def send(
+        self,
+        channel: str,
+        message: Message | bytes,
+        attachment: bytes | None = None,
+    ) -> None:
+        """Sends a message, or an already encoded payload, to a channel, with optional attached metadata."""
         if self.active:
             if channel not in self.publishers:
                 self.publishers[channel] = self.session.declare_publisher(channel)
                 self.__declare_liveliness(f"{self.name}/sends to/{channel}")
             data = message if isinstance(message, bytes) else message.encode()
             timestamp = self.session.new_timestamp()
-            self.publishers[channel].put(data, timestamp=timestamp)
+            self.publishers[channel].put(
+                data, attachment=attachment, timestamp=timestamp
+            )
 
     def receive(self, channel: str, function: Callable[[zenoh.Sample], None]) -> None:
         if self.active:
@@ -71,7 +79,7 @@ class Node:
 
     def activate(self) -> None:
         if not self.active:
-            self.session = zenoh.open(zenoh.Config())
+            self.session = zenoh.open(self.__new_config())
             self.stopping.clear()
             self.active = True
 
@@ -86,6 +94,12 @@ class Node:
             self.liveliness_tokens.clear()
             self.publishers.clear()
             self.active = False
+
+    def __new_config(self) -> zenoh.Config:
+        """A fresh copy of the node's config, since opening a session consumes it."""
+        if self.config is None:
+            return zenoh.Config()
+        return zenoh.Config.from_json5(str(self.config))
 
     def __declare_liveliness(self, token_name: str):
         token = self.session.liveliness().declare_token(token_name)

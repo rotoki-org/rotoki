@@ -13,6 +13,7 @@ dependencies = [
     "mujoco-menagerie>=2026.9.1",
     "numpy>=2.4.6",
     "ompl>=2.0.1",
+    "rosbags>=0.11.9",
     "viser>=1.0.30",
 ]
 
