@@ -179,3 +179,9 @@ def test_send_and_receive_ros_over_zenoh():
 
     assert received[0] == sent
     assert sender.sequence_numbers[topic_key("joint_states", JointState)] >= 1
+
+
+def test_decode_ignores_fast_cdr_trailing_padding():
+    state = JointState([0.1, 0.2])
+
+    assert decode(encode(state) + bytes(8), JointState) == state

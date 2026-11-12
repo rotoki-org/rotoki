@@ -73,8 +73,12 @@ def encode(message: Message, frame_id: str = "", stamp: int | None = None) -> by
 
 
 def decode[M: Message](payload: bytes, message_type: type[M]) -> M:
-    """Deserialize a CDR payload of the ROS equivalent of a message type."""
-    ros_message = TYPESTORE.deserialize_cdr(payload, ROS_TYPES[message_type])
+    """Deserialize a CDR payload of the ROS equivalent of a message type, ignoring trailing padding."""
+    if len(payload) < 4 or payload[:2] not in (b"\x00\x00", b"\x00\x01"):
+        raise ValueError("invalid or unsupported CDR encapsulation")
+    msgdef = TYPESTORE.get_msgdef(ROS_TYPES[message_type])
+    deserialize = msgdef.deserialize_cdr_le if payload[1] else msgdef.deserialize_cdr_be
+    ros_message, _ = deserialize(memoryview(payload)[4:], 0, msgdef.cls, TYPESTORE)
     return from_ros(ros_message, message_type)
 
 
