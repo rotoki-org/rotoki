@@ -6,8 +6,8 @@ import pytest
 
 from rotoki.simulator import (
     get_joint_actuators,
-    load_robot,
-    view_simulation,
+    sim_robot,
+    view_sim,
 )
 
 XML = """
@@ -31,12 +31,12 @@ XML = """
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"robot_name": "a", "xml_path": "b"}])
-def test_load_robot_requires_one_source(kwargs):
+def test_sim_robot_requires_one_source(kwargs):
     with pytest.raises(ValueError):
-        load_robot(**kwargs)
+        sim_robot(**kwargs)
 
 
-def test_view_simulation():
+def test_view_sim():
     model = mujoco.MjModel.from_xml_string(XML)
     data = mujoco.MjData(model)
     server = MagicMock()
@@ -45,7 +45,7 @@ def test_view_simulation():
         data.ctrl[:] = [1.0, -1.0]
 
     with patch("rotoki.simulator.Viewer") as mock_viewer:
-        result = view_simulation(model, data, controller=controller, server=server)
+        result = view_sim(model, data, controller=controller, server=server)
 
     mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
     mock_viewer.return_value.run.assert_called_once_with()

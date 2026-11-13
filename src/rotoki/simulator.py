@@ -14,7 +14,7 @@ def get_robot_names() -> list[str]:
     return mm.names()
 
 
-def load_robot(
+def sim_robot(
     robot_name: str | None = None, xml_path: str | None = None
 ) -> tuple[mujoco.MjModel, mujoco.MjData]:
     """Load a robot from either the MuJoCo Menagerie or a custom XML file."""
@@ -48,7 +48,7 @@ def reset_keyframe(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     mujoco.mj_resetDataKeyframe(model, data, 0)
 
 
-def view_simulation(
+def view_sim(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     controller: Callable[[mujoco.MjData], None] | None = None,
