@@ -1,19 +1,11 @@
-"""Runs the live demo, or with --replay, replays its recording into the twin. Stop with Ctrl+C."""
-
-import sys
+"""Runs the demo: 35 seconds live, then a replay of the recording on a loop. Stop with Ctrl+C."""
 
 from rotoki import compose
 
-if "--replay" in sys.argv:
-    compose(
-        "examples/demo/replay.py",
-        "examples/demo/twin.py",
-    )
-else:
-    compose(
-        "examples/demo/arm.py",
-        "examples/demo/bridge.py",
-        "examples/demo/commander.py",
-        "examples/demo/graph.py",
-        "examples/demo/recorder.py",
-    )
+compose(
+    "examples/demo/arm.py",
+    "examples/demo/bridge.py",
+    "examples/demo/commander.py",
+    "examples/demo/graph.py",
+    "examples/demo/recorder.py",
+)

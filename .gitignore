@@ -17,3 +17,6 @@ graph.md
 
 # Recordings
 *.msgpack
+
+# MuJoCo
+MUJOCO_LOG.TXT

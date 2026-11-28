@@ -2,6 +2,7 @@
 
 from .loader import *
 from .message import *
+from .navigation import *
 from .node import *
 from .planning import *
 from .process import *

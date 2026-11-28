@@ -65,6 +65,23 @@ def add_sim_robot(
     sim.attach(robot, prefix=f"{name}/", frame=frame)
 
 
+def add_sim_box(
+    sim: mujoco.MjSpec,
+    name: str,
+    position: npt.ArrayLike,
+    size: npt.ArrayLike,
+    rgba: npt.ArrayLike = (0.6, 0.6, 0.6, 1.0),
+) -> None:
+    """Add a fixed box obstacle at a position, with size as half extents along x, y, and z."""
+    sim.worldbody.add_geom(
+        name=name,
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        pos=np.asarray(position, dtype=np.float64).tolist(),
+        size=np.asarray(size, dtype=np.float64).tolist(),
+        rgba=np.asarray(rgba, dtype=np.float64).tolist(),
+    )
+
+
 def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
     """Compile a world into a model and data with each robot at its first keyframe if it has one."""
     model = sim.compile()
