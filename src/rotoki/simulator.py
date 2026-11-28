@@ -1,6 +1,6 @@
 """Simulation utilities for MuJoCo robots."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import mujoco
 import numpy as np
@@ -8,7 +8,8 @@ import numpy.typing as npt
 import viser
 from mjviser import Viewer
 
-from .message import Orientation
+from .loader import RobotSource, load_mjcf_spec
+from .message import Orientation, Trajectory
 
 
 def get_joint_positions(data: mujoco.MjData) -> npt.NDArray[np.float64]:
@@ -44,12 +45,15 @@ def open_sim() -> mujoco.MjSpec:
 
 def add_sim_robot(
     sim: mujoco.MjSpec,
-    robot: mujoco.MjSpec,
+    robot: str | mujoco.MjSpec,
     name: str,
     position: npt.ArrayLike = (0.0, 0.0, 0.0),
     orientation: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    source: RobotSource = "menagerie",
 ) -> None:
-    """Add a robot from load_mjcf_spec at a position and roll, pitch, yaw orientation in radians, prefixing its element names with name."""
+    """Add a robot by name from a source, or from load_mjcf_spec, at a position and roll, pitch, yaw orientation in radians, prefixing its element names with name."""
+    if isinstance(robot, str):
+        robot = load_mjcf_spec(robot, source=source)
     if not sim.frames:
         # Attaching keeps the world's options, so take them from the first robot
         sim.option = robot.option
@@ -84,17 +88,27 @@ def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
     return model, data
 
 
-def simulate_robot(
+def run_sim(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    controller: Callable[[mujoco.MjData], None] | None = None,
+    controller: Callable[[mujoco.MjData], None]
+    | Trajectory
+    | Sequence[Trajectory]
+    | None = None,
     server: viser.ViserServer | None = None,
 ) -> viser.ViserServer:
-    """Simulate and control a robot in a viser web viewer until interrupted with Ctrl+C."""
+    """Simulate a world's robots in a viser web viewer until interrupted with Ctrl+C, following trajectories or calling a controller each step."""
+    from .planning import apply_controls  # planning imports this module
+
     server = server if server is not None else viser.ViserServer()
+    if isinstance(controller, Trajectory):
+        controller = [controller]
 
     def step(model: mujoco.MjModel, data: mujoco.MjData) -> None:
-        if controller is not None:
+        if isinstance(controller, Sequence):
+            for trajectory in controller:
+                apply_controls(data, trajectory)
+        elif controller is not None:
             controller(data)
         mujoco.mj_step(model, data)
 
@@ -109,11 +123,14 @@ def get_actuator_ids(model: mujoco.MjModel, names: list[str]) -> npt.NDArray[np.
 
 def get_robot_joints(model: mujoco.MjModel, robot: str | None = None) -> list[int]:
     """Return ids of a robot's joints, named robot/... by add_sim_robot, or of every joint."""
-    return [
+    joints = [
         i
         for i in range(model.njnt)
         if robot is None or model.joint(i).name.startswith(f"{robot}/")
     ]
+    if robot is not None and not joints:
+        raise ValueError(f"No joints found for robot {robot!r}")
+    return joints
 
 
 def get_joint_actuators(

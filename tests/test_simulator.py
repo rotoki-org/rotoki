@@ -2,13 +2,16 @@ from unittest.mock import ANY, MagicMock, patch
 
 import mujoco
 import numpy as np
+import pytest
 
+from rotoki.message import JointState, Trajectory
 from rotoki.simulator import (
     add_sim_robot,
     build_sim,
     get_joint_actuators,
+    get_robot_joints,
     open_sim,
-    simulate_robot,
+    run_sim,
 )
 
 XML = """
@@ -31,7 +34,7 @@ XML = """
 """
 
 
-def test_simulate_robot():
+def test_run_sim():
     model = mujoco.MjModel.from_xml_string(XML)
     data = mujoco.MjData(model)
     server = MagicMock()
@@ -40,7 +43,7 @@ def test_simulate_robot():
         data.ctrl[:] = [1.0, -1.0]
 
     with patch("rotoki.simulator.Viewer") as mock_viewer:
-        result = simulate_robot(model, data, controller=controller, server=server)
+        result = run_sim(model, data, controller=controller, server=server)
 
     mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
     mock_viewer.return_value.run.assert_called_once_with()
@@ -156,3 +159,55 @@ def test_get_joint_actuators_for_robot():
 
     np.testing.assert_array_equal(actuator_ids, [1])
     np.testing.assert_array_equal(qpos_ids, [1])
+
+
+def test_run_sim_follows_trajectory():
+    model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
+    trajectory = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], [1])
+
+    with patch("rotoki.simulator.Viewer") as mock_viewer:
+        run_sim(model, data, trajectory, server=MagicMock())
+
+    data.time = 0.5
+    mock_viewer.call_args.kwargs["step_fn"](model, data)
+
+    # Only the trajectory's actuator is driven, sampled at the current time
+    np.testing.assert_array_equal(data.ctrl, [0.0, 1.0])
+
+
+def test_add_sim_robot_by_name():
+    sim = open_sim()
+    spec = mujoco.MjSpec.from_string(ARM)
+
+    with patch("rotoki.simulator.load_mjcf_spec", return_value=spec) as mock_load:
+        add_sim_robot(sim, "arm_name", "arm", source="robot_descriptions")
+
+    mock_load.assert_called_once_with("arm_name", source="robot_descriptions")
+    model, _ = build_sim(sim)
+    assert model.body("arm/link") is not None
+
+
+def test_run_sim_follows_trajectories():
+    model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
+    first = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], [0])
+    second = Trajectory([JointState([-1.0]), JointState([-3.0])], [0.0, 1.0], [1])
+
+    with patch("rotoki.simulator.Viewer") as mock_viewer:
+        run_sim(model, data, [first, second], server=MagicMock())
+
+    data.time = 0.5
+    mock_viewer.call_args.kwargs["step_fn"](model, data)
+
+    # Each trajectory drives its own actuator
+    np.testing.assert_array_equal(data.ctrl, [1.0, -2.0])
+
+
+def test_get_robot_joints_unknown_robot():
+    sim = open_sim()
+    add_sim_robot(sim, mujoco.MjSpec.from_string(ARM), "left")
+    model, _ = build_sim(sim)
+
+    with pytest.raises(ValueError, match="'right'"):
+        get_robot_joints(model, "right")

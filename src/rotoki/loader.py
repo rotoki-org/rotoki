@@ -10,8 +10,6 @@ from robot_descriptions import DESCRIPTIONS
 from robot_descriptions.loaders import mujoco as rd_mujoco
 from robot_descriptions.loaders import yourdfpy as rd_yourdfpy
 
-from .simulator import reset_keyframe
-
 RobotSource = Literal["menagerie", "robot_descriptions"]
 
 
@@ -47,7 +45,7 @@ def load_mjcf(
         raise ValueError(f"Unknown robot source: {source}")
     data = mujoco.MjData(model)
     if model.nkey > 0:
-        reset_keyframe(model, data)
+        mujoco.mj_resetDataKeyframe(model, data, 0)
     return model, data
 
 
