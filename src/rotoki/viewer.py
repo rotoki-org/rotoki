@@ -13,6 +13,8 @@ import yourdfpy
 from viser.extras import ViserUrdf
 
 from .message import Image, Orientation
+from .node import Node
+from .topology import get_edges, graph_svg
 
 
 def open_viewer(host: str = "0.0.0.0", port: int = 8080) -> viser.ViserServer:
@@ -56,7 +58,14 @@ def render_camera(
     camera_wxyz = tf.SO3.from_matrix(camera_rotation).wxyz
     robot_offset = np.asarray(robot_position, dtype=np.float64)
     camera_position = robot_rotation @ pose[:3, 3] + robot_offset
-    return client.get_render(height, width, wxyz=camera_wxyz, position=camera_position, fov=fov, timeout=timeout)
+    return client.get_render(
+        height,
+        width,
+        wxyz=camera_wxyz,
+        position=camera_position,
+        fov=fov,
+        timeout=timeout,
+    )
 
 
 def add_joint_control(
@@ -149,6 +158,26 @@ def _render_cameras(
             except (RuntimeError, TimeoutError):
                 pass  # The client disconnected or its tab is hidden
         time.sleep(0.1)
+
+
+def add_node_graph(
+    server: viser.ViserServer, node: Node, period: float = 2.0, label: str = "Network"
+) -> viser.GuiHtmlHandle:
+    """Add a folder with a graph of the nodes and channels a node can see, redrawn every period seconds as they change."""
+    with server.gui.add_folder(label):
+        panel = server.gui.add_html(graph_svg([]))
+    threading.Thread(
+        target=_update_node_graph, args=(node, panel, period), daemon=True
+    ).start()
+    return panel
+
+
+def _update_node_graph(node: Node, panel: viser.GuiHtmlHandle, period: float) -> None:
+    edges = None
+    while not node.stopping.wait(period):
+        if node.active and (latest := get_edges(node.session)) != edges:
+            edges = latest
+            panel.content = graph_svg(edges)
 
 
 def run_viewer(server: viser.ViserServer) -> None:
