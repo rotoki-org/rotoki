@@ -1,5 +1,7 @@
 """Views a URDF Panda at http://localhost:8081 that mirrors the joint states it receives, with a live graph of the network."""
 
+import numpy as np
+
 from rotoki import (
     JointState,
     Node,
@@ -17,7 +19,7 @@ joint_count = len(twin.get_actuated_joint_names())
 
 
 def mirror(sample):
-    twin.update_cfg(JointState.decode(sample).positions[:joint_count])
+    twin.update_cfg(np.array(JointState.decode(sample).positions[:joint_count]))
 
 
 with Node("twin") as node:
