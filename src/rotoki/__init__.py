@@ -1,5 +1,6 @@
 """Robotics tool kit for communication, simulation, and visualization."""
 
+from .loader import *
 from .message import *
 from .node import *
 from .planning import *
@@ -8,3 +9,4 @@ from .recorder import *
 from .ros import *
 from .simulator import *
 from .topology import *
+from .viewer import *

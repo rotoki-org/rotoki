@@ -10,12 +10,9 @@ def graph_nodes(mermaid_path: str | None = None) -> list[tuple[str, str, str]]:
 
     for reply in session.liveliness().get("**"):
         sample = reply.ok
-
         if not sample:
             continue
-
         parts = str(sample.key_expr).split("/")
-
         if len(parts) == 3:
             node, direction, channel = parts
             edges.append((node, direction, channel))

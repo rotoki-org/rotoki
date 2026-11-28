@@ -1,32 +1,15 @@
 """Simulation utilities for MuJoCo robots."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import mujoco
-import mujoco_menagerie as mm
 import numpy as np
 import numpy.typing as npt
 import viser
 from mjviser import Viewer
 
-
-def get_robot_names() -> list[str]:
-    return mm.names()
-
-
-def sim_robot(
-    robot_name: str | None = None, xml_path: str | None = None
-) -> tuple[mujoco.MjModel, mujoco.MjData]:
-    """Load a robot from either the MuJoCo Menagerie or a custom XML file."""
-    if (robot_name is None) == (xml_path is None):
-        raise ValueError("Provide exactly one of robot_name or xml_path")
-    if robot_name is not None:
-        model = mm.load(robot_name)
-    elif xml_path is not None:
-        model = mujoco.MjModel.from_xml_path(xml_path)
-    data = mujoco.MjData(model)
-    reset_keyframe(model, data)
-    return model, data
+from .loader import RobotSource, load_mjcf_spec
+from .message import Orientation, Trajectory
 
 
 def get_joint_positions(data: mujoco.MjData) -> npt.NDArray[np.float64]:
@@ -48,17 +31,84 @@ def reset_keyframe(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     mujoco.mj_resetDataKeyframe(model, data, 0)
 
 
-def view_sim(
+def open_sim() -> mujoco.MjSpec:
+    """Start an editable MuJoCo world with a floor and light to add robots to with add_sim_robot."""
+    sim = mujoco.MjSpec()
+    sim.worldbody.add_light(
+        pos=[0, 0, 3], dir=[0, 0, -1], type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL
+    )
+    sim.worldbody.add_geom(
+        name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05]
+    )
+    return sim
+
+
+def add_sim_robot(
+    sim: mujoco.MjSpec,
+    robot: str | mujoco.MjSpec,
+    name: str,
+    position: npt.ArrayLike = (0.0, 0.0, 0.0),
+    orientation: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    source: RobotSource = "menagerie",
+) -> None:
+    """Add a robot by name from a source, or from load_mjcf_spec, at a position and roll, pitch, yaw orientation in radians, prefixing its element names with name."""
+    if isinstance(robot, str):
+        robot = load_mjcf_spec(robot, source=source)
+    if not sim.frames:
+        # Attaching keeps the world's options, so take them from the first robot
+        sim.option = robot.option
+    frame = sim.worldbody.add_frame(
+        name=name,
+        pos=np.asarray(position, dtype=np.float64).tolist(),
+        quat=Orientation.from_rpy(*orientation).to_array().tolist(),
+    )
+    sim.attach(robot, prefix=f"{name}/", frame=frame)
+
+
+def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
+    """Compile a world into a model and data with each robot at its first keyframe if it has one."""
+    model = sim.compile()
+    first_keys = {}
+    for key in range(model.nkey):
+        first_keys.setdefault(model.key(key).name.split("/")[0], key)
+    if first_keys:
+        qpos = model.qpos0.copy()
+        ctrl = np.zeros(model.nu)
+        for key in first_keys.values():
+            qpos += model.key_qpos[key] - model.qpos0
+            ctrl += model.key_ctrl[key]
+        for key in list(sim.keys):
+            sim.delete(key)
+        sim.add_key(name="home", qpos=qpos.tolist(), ctrl=ctrl.tolist())
+        model = sim.compile()
+    data = mujoco.MjData(model)
+    if model.nkey > 0:
+        reset_keyframe(model, data)
+    mujoco.mj_forward(model, data)
+    return model, data
+
+
+def run_sim(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    controller: Callable[[mujoco.MjData], None] | None = None,
+    controller: Callable[[mujoco.MjData], None]
+    | Trajectory
+    | Sequence[Trajectory]
+    | None = None,
     server: viser.ViserServer | None = None,
 ) -> viser.ViserServer:
-    """Simulate and control a robot in a viser web viewer until interrupted with Ctrl+C."""
+    """Simulate a world's robots in a viser web viewer until interrupted with Ctrl+C, following trajectories or calling a controller each step."""
+    from .planning import apply_controls  # planning imports this module
+
     server = server if server is not None else viser.ViserServer()
+    if isinstance(controller, Trajectory):
+        controller = [controller]
 
     def step(model: mujoco.MjModel, data: mujoco.MjData) -> None:
-        if controller is not None:
+        if isinstance(controller, Sequence):
+            for trajectory in controller:
+                apply_controls(data, trajectory)
+        elif controller is not None:
             controller(data)
         mujoco.mj_step(model, data)
 
@@ -71,16 +121,30 @@ def get_actuator_ids(model: mujoco.MjModel, names: list[str]) -> npt.NDArray[np.
     return np.array([model.actuator(name).id for name in names], dtype=np.intp)
 
 
+def get_robot_joints(model: mujoco.MjModel, robot: str | None = None) -> list[int]:
+    """Return ids of a robot's joints, named robot/... by add_sim_robot, or of every joint."""
+    joints = [
+        i
+        for i in range(model.njnt)
+        if robot is None or model.joint(i).name.startswith(f"{robot}/")
+    ]
+    if robot is not None and not joints:
+        raise ValueError(f"No joints found for robot {robot!r}")
+    return joints
+
+
 def get_joint_actuators(
-    model: mujoco.MjModel,
+    model: mujoco.MjModel, robot: str | None = None
 ) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
-    """Return ids of actuators that drive a single hinge or slide joint and that joint's qpos index."""
+    """Return ids of actuators that drive a single hinge or slide joint of a robot, or of any robot, and that joint's qpos index."""
+    joints = set(get_robot_joints(model, robot))
     actuator_ids = [
         i
         for i in range(model.nu)
-        if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT
+        if model.actuator_trntype[i] == int(mujoco.mjtTrn.mjTRN_JOINT)
+        and model.actuator_trnid[i, 0] in joints
         and model.jnt_type[model.actuator_trnid[i, 0]]
-        in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
+        in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))
     ]
     qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
     return np.array(actuator_ids, dtype=np.intp), qpos_ids.astype(np.intp)
