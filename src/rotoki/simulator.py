@@ -3,30 +3,10 @@
 from collections.abc import Callable
 
 import mujoco
-import mujoco_menagerie as mm
 import numpy as np
 import numpy.typing as npt
 import viser
 from mjviser import Viewer
-
-
-def get_robot_names() -> list[str]:
-    return mm.names()
-
-
-def sim_robot(
-    robot_name: str | None = None, xml_path: str | None = None
-) -> tuple[mujoco.MjModel, mujoco.MjData]:
-    """Load a robot from either the MuJoCo Menagerie or a custom XML file."""
-    if (robot_name is None) == (xml_path is None):
-        raise ValueError("Provide exactly one of robot_name or xml_path")
-    if robot_name is not None:
-        model = mm.load(robot_name)
-    elif xml_path is not None:
-        model = mujoco.MjModel.from_xml_path(xml_path)
-    data = mujoco.MjData(model)
-    reset_keyframe(model, data)
-    return model, data
 
 
 def get_joint_positions(data: mujoco.MjData) -> npt.NDArray[np.float64]:
@@ -48,7 +28,7 @@ def reset_keyframe(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     mujoco.mj_resetDataKeyframe(model, data, 0)
 
 
-def view_sim(
+def simulate_robot(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     controller: Callable[[mujoco.MjData], None] | None = None,
@@ -78,9 +58,9 @@ def get_joint_actuators(
     actuator_ids = [
         i
         for i in range(model.nu)
-        if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT
+        if model.actuator_trntype[i] == int(mujoco.mjtTrn.mjTRN_JOINT)
         and model.jnt_type[model.actuator_trnid[i, 0]]
-        in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
+        in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))
     ]
     qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
     return np.array(actuator_ids, dtype=np.intp), qpos_ids.astype(np.intp)

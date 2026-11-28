@@ -74,7 +74,7 @@ def test_solve_ik_avoids_collision():
     solutions = [solve_ik(model, [0.1, 1.4], "tip", goal, seed=1) for _ in range(2)]
 
     np.testing.assert_allclose(solutions[0], [np.pi / 2, -np.pi / 2], atol=1e-3)
-    np.testing.assert_array_equal(*solutions)
+    np.testing.assert_array_equal(solutions[0], solutions[1])
 
 
 def test_solve_ik_unreachable():

@@ -5,28 +5,32 @@ description = "Robotics tool kit for communication, simulation, and visualizatio
 readme = "README.md"
 requires-python = ">=3.13, <3.14"
 dependencies = [
-    "eclipse-zenoh>=1.9.0",
-    "mink>=1.3.0",
-    "mjviser>=0.0.14",
-    "msgspec>=0.21.1",
-    "mujoco>=3.10.0",
-    "mujoco-menagerie>=2026.9.1",
-    "numpy>=2.4.6",
+    "eclipse-zenoh>=1.10.2",
+    "mink>=1.4.0",
+    "mjviser>=0.0.17",
+    "msgspec>=0.22.0",
+    "mujoco>=4.0.1",
+    "mujoco-menagerie>=2026.11.3",
+    "numpy>=2.5.5",
     "ompl>=2.0.1",
-    "rosbags>=0.11.9",
-    "viser>=1.0.30",
+    "robot-descriptions>=3.4.0",
+    "rosbags>=0.11.11",
+    "viser>=1.1.1",
+    "yourdfpy>=0.0.60",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.1.1",
-    "ruff>=0.16.8",
-    "ty>=0.0.82",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.112",
 ]
 
 [tool.uv]
 package = true
 
-[tool.ty.environment]
-extra-paths = ["typings"]
 
+
+[tool.ty.analysis]
+# mujoco's compiled bindings lack usable type info; treat it as Any.
+replace-imports-with-any = ["mujoco", "mujoco.**"]
