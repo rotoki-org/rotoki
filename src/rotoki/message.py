@@ -46,6 +46,23 @@ class Orientation(Message):
     y: float
     z: float
 
+    @classmethod
+    def from_rpy(cls, roll: float, pitch: float, yaw: float) -> Self:
+        """Create an orientation from roll, pitch, and yaw in radians, applied about fixed x, y, then z axes as in URDF."""
+        cr, sr = np.cos(roll / 2), np.sin(roll / 2)
+        cp, sp = np.cos(pitch / 2), np.sin(pitch / 2)
+        cy, sy = np.cos(yaw / 2), np.sin(yaw / 2)
+        return cls(
+            float(cr * cp * cy + sr * sp * sy),
+            float(sr * cp * cy - cr * sp * sy),
+            float(cr * sp * cy + sr * cp * sy),
+            float(cr * cp * sy - sr * sp * cy),
+        )
+
+    def to_array(self) -> np.ndarray:
+        """Return the quaternion as a wxyz array."""
+        return np.array([self.w, self.x, self.y, self.z])
+
 
 class Pose(Message):
     position: Position

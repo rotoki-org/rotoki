@@ -2,7 +2,7 @@ import msgspec
 import numpy as np
 import pytest
 
-from rotoki.message import Image, PointCloud
+from rotoki.message import Image, Orientation, PointCloud
 
 
 @pytest.mark.parametrize(
@@ -36,3 +36,18 @@ def test_point_cloud_array_round_trip():
 def test_point_cloud_rejects_wrong_shape():
     with pytest.raises(ValueError):
         PointCloud.from_array(np.zeros((10, 4)))
+
+
+@pytest.mark.parametrize(
+    ("rpy", "wxyz"),
+    [
+        ((0, 0, 0), (1, 0, 0, 0)),
+        ((np.pi, 0, 0), (0, 1, 0, 0)),
+        ((0, np.pi, 0), (0, 0, 1, 0)),
+        ((0, 0, np.pi), (0, 0, 0, 1)),
+        # Roll then yaw about fixed axes: a quarter turn about x, then about z
+        ((np.pi / 2, 0, np.pi / 2), (0.5, 0.5, 0.5, 0.5)),
+    ],
+)
+def test_orientation_from_rpy(rpy, wxyz):
+    np.testing.assert_allclose(Orientation.from_rpy(*rpy).to_array(), wxyz, atol=1e-9)

@@ -14,6 +14,7 @@ from rotoki.planning import (
     solve_ik,
     time_path,
 )
+from rotoki.simulator import add_sim_robot
 
 # The obstacle blocks the elbow-right way to reach (0.5, 0.5, 0)
 ARM = """
@@ -161,3 +162,55 @@ def test_plan_trajectory():
     data.qpos[:] = trajectory.states[-1].positions[::-1]
     mujoco.mj_kinematics(model, data)
     np.testing.assert_allclose(data.site("tip").xpos, [0.5, 0.8, 0], atol=1e-3)
+
+
+def two_arms() -> tuple[mujoco.MjModel, mujoco.MjData]:
+    """Two copies of ARM, a and b, one above the other so they can't touch."""
+    world = mujoco.MjSpec()
+    add_sim_robot(world, mujoco.MjSpec.from_string(ARM), "a")
+    add_sim_robot(world, mujoco.MjSpec.from_string(ARM), "b", (0, 0, 1))
+    model = world.compile()
+    return model, mujoco.MjData(model)
+
+
+def test_solve_ik_restarts_only_joint_ids():
+    model, _ = two_arms()
+
+    # a starts near its blocked solution, so the answer comes from a random restart, which mustn't move b
+    qpos = solve_ik(
+        model,
+        [0.1, 1.4, 0.7, -0.4],
+        "a/tip",
+        Pose(Position(0.5, 0.5, 0)),
+        seed=1,
+        joint_ids=[0, 1],
+    )
+
+    np.testing.assert_allclose(qpos[:2], [np.pi / 2, -np.pi / 2], atol=1e-3)
+    np.testing.assert_array_equal(qpos[2:], [0.7, -0.4])
+
+
+def test_plan_trajectory_for_one_robot():
+    model, data = two_arms()
+    data.qpos[:] = [1.2, 0.3, 0.7, -0.4]
+
+    trajectory = plan_trajectory(
+        model, data, "a/tip", Pose.from_xyz(0.5, 0.5, 0), seed=1, robot="a"
+    )
+
+    assert trajectory.actuator_ids == [0, 1]
+    data.qpos[:2] = trajectory.states[-1].positions[::-1]
+    mujoco.mj_kinematics(model, data)
+    np.testing.assert_allclose(data.site("a/tip").xpos, [0.5, 0.5, 0], atol=1e-3)
+    np.testing.assert_array_equal(data.qpos[2:], [0.7, -0.4])
+
+
+def test_plan_path_moves_only_joint_ids():
+    model, _ = two_arms()
+
+    path = plan_path(
+        model, [0, 0, 0.7, -0.4], [-1, 1, 0.7, -0.4], seed=0, joint_ids=[0, 1]
+    )
+
+    np.testing.assert_allclose(path[[0, -1], :2], [[0, 0], [-1, 1]])
+    assert np.all(path[:, 2:] == [0.7, -0.4])

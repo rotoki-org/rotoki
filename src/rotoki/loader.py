@@ -1,5 +1,6 @@
 """Load robots as MuJoCo models for simulation or as URDFs for viewing."""
 
+from importlib import import_module
 from typing import Literal
 
 import mujoco
@@ -48,6 +49,27 @@ def load_mjcf(
     if model.nkey > 0:
         reset_keyframe(model, data)
     return model, data
+
+
+def load_mjcf_spec(
+    robot_name: str | None = None,
+    xml_path: str | None = None,
+    source: RobotSource = "menagerie",
+) -> mujoco.MjSpec:
+    """Load an editable MuJoCo robot without its scene, by name from a source or from an MJCF file, for add_sim_robot."""
+    if (robot_name is None) == (xml_path is None):
+        raise ValueError("Provide exactly one of robot_name or xml_path")
+    if robot_name is None:
+        return mujoco.MjSpec.from_file(str(xml_path))
+    if source == "menagerie":
+        robot = mm.get(robot_name)
+        return robot.spec(robot.default_model)
+    if source == "robot_descriptions":
+        module = import_module(f"robot_descriptions.{robot_name}")
+        if not hasattr(module, "MJCF_PATH"):
+            raise ValueError(f"{robot_name} is not an MJCF description")
+        return mujoco.MjSpec.from_file(module.MJCF_PATH)
+    raise ValueError(f"Unknown robot source: {source}")
 
 
 def load_urdf(

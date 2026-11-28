@@ -12,7 +12,7 @@ import viser.transforms as tf
 import yourdfpy
 from viser.extras import ViserUrdf
 
-from .message import Image
+from .message import Image, Orientation
 
 
 def open_viewer(host: str = "0.0.0.0", port: int = 8080) -> viser.ViserServer:
@@ -25,7 +25,7 @@ def add_camera(
     name: str,
     image: Image | npt.NDArray[np.uint8] | None = None,
 ) -> viser.GuiImageHandle:
-    """Add a labeled camera image panel, blank 640x480 by default, whose image can be updated later."""
+    """Add a labeled camera image panel, blank 640x480 by default."""
     if image is None:
         image = np.zeros((480, 640, 3), dtype=np.uint8)
     elif isinstance(image, Image):
@@ -46,20 +46,17 @@ def render_camera(
     fov: float = np.pi / 3,
     timeout: float | None = None,
     robot_position: npt.ArrayLike = (0.0, 0.0, 0.0),
-    robot_wxyz: npt.ArrayLike = (1.0, 0.0, 0.0, 0.0),
+    robot_orientation: tuple[float, float, float] = (0.0, 0.0, 0.0),
 ) -> npt.NDArray[np.uint8]:
-    """Render the scene in a client's browser from a camera link that looks along x with z up, the ROS convention."""
+    """Render the scene in a client's browser from a camera link that looks along x with z up."""
     pose = urdf.get_transform(link)
-    robot_rotation = tf.SO3(np.asarray(robot_wxyz, dtype=np.float64)).as_matrix()
-    return client.get_render(
-        height,
-        width,
-        wxyz=tf.SO3.from_matrix(robot_rotation @ pose[:3, :3] @ LINK_TO_OPTICAL).wxyz,
-        position=robot_rotation @ pose[:3, 3]
-        + np.asarray(robot_position, dtype=np.float64),
-        fov=fov,
-        timeout=timeout,
-    )
+    robot_wxyz = Orientation.from_rpy(*robot_orientation).to_array()
+    robot_rotation = tf.SO3(robot_wxyz).as_matrix()
+    camera_rotation = robot_rotation @ pose[:3, :3] @ LINK_TO_OPTICAL
+    camera_wxyz = tf.SO3.from_matrix(camera_rotation).wxyz
+    robot_offset = np.asarray(robot_position, dtype=np.float64)
+    camera_position = robot_rotation @ pose[:3, 3] + robot_offset
+    return client.get_render(height, width, wxyz=camera_wxyz, position=camera_position, fov=fov, timeout=timeout)
 
 
 def add_joint_control(
@@ -101,20 +98,16 @@ def add_robot(
     joint_positions: npt.ArrayLike | None = None,
     name: str | None = None,
     position: npt.ArrayLike = (0.0, 0.0, 0.0),
-    wxyz: npt.ArrayLike = (1.0, 0.0, 0.0, 0.0),
+    orientation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     joint_control: bool = True,
     cameras: Sequence[str] = (),
 ) -> ViserUrdf:
-    """Add a URDF robot at a position and orientation, with joint sliders and optional live camera link image panels.
-
-    Each robot needs a unique name, which defaults to the URDF's robot name, and its own URDF object
-    since the URDF holds the robot's joint positions.
-    """
+    """Add a URDF robot at a position and roll, pitch, yaw orientation in radians, with joint sliders and optional live camera link image panels."""
     if not isinstance(urdf, yourdfpy.URDF):
         urdf = yourdfpy.URDF.load(urdf)
     name = name if name is not None else urdf.robot.name
     position = np.asarray(position, dtype=np.float64)
-    wxyz = np.asarray(wxyz, dtype=np.float64)
+    wxyz = Orientation.from_rpy(*orientation).to_array()
     server.scene.add_frame(f"/{name}", position=position, wxyz=wxyz, show_axes=False)
     robot = ViserUrdf(server, urdf, root_node_name=f"/{name}")
     if joint_positions is None:
@@ -127,7 +120,7 @@ def add_robot(
     if panels:
         threading.Thread(
             target=_render_cameras,
-            args=(server, urdf, position, wxyz, panels),
+            args=(server, urdf, position, orientation, panels),
             daemon=True,
         ).start()
     return robot
@@ -137,7 +130,7 @@ def _render_cameras(
     server: viser.ViserServer,
     urdf: yourdfpy.URDF,
     position: npt.NDArray[np.float64],
-    wxyz: npt.NDArray[np.float64],
+    orientation: tuple[float, float, float],
     panels: dict[str, viser.GuiImageHandle],
 ) -> None:
     """Re-render camera panels continuously so they reflect any change to the scene."""
@@ -151,7 +144,7 @@ def _render_cameras(
                     link,
                     timeout=1.0,
                     robot_position=position,
-                    robot_wxyz=wxyz,
+                    robot_orientation=orientation,
                 )
             except (RuntimeError, TimeoutError):
                 pass  # The client disconnected or its tab is hidden

@@ -4,7 +4,10 @@ import mujoco
 import numpy as np
 
 from rotoki.simulator import (
+    add_sim_robot,
+    build_sim,
     get_joint_actuators,
+    open_sim,
     simulate_robot,
 )
 
@@ -82,3 +85,74 @@ def test_get_joint_actuators():
 
     np.testing.assert_array_equal(actuator_ids, [0, 2])
     np.testing.assert_array_equal(qpos_ids, [8, 7])
+
+
+ARM = """
+<mujoco>
+  <option timestep="0.005"/>
+  <worldbody>
+    <body name="link" pos="0 0 0.5">
+      <joint name="j" type="hinge" axis="0 0 1"/>
+      <geom type="box" size="0.1 0.1 0.1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="a" joint="j"/>
+  </actuator>
+  <keyframe>
+    <key name="home" qpos="0.5" ctrl="0.5"/>
+    <key name="other" qpos="1.0" ctrl="1.0"/>
+  </keyframe>
+</mujoco>
+"""
+
+
+def test_build_sim_with_two_robots():
+    sim = open_sim()
+    add_sim_robot(sim, mujoco.MjSpec.from_string(ARM), "left")
+    add_sim_robot(
+        sim,
+        mujoco.MjSpec.from_string(ARM.replace('"0.5"', '"0.25"')),
+        "right",
+        (2, 0, 0),
+        (0, 0, np.pi),
+    )
+
+    model, data = build_sim(sim)
+
+    # The first robot's options are kept
+    assert model.opt.timestep == 0.005
+    # Element names are prefixed and robots are placed at their frames
+    np.testing.assert_allclose(data.body("right/link").xpos, [2, 0, 0.5])
+    # The half turn adds to the right robot's 0.25 rad joint angle
+    angle = np.pi + 0.25
+    expected = [np.cos(angle / 2), 0, 0, np.sin(angle / 2)]
+    np.testing.assert_allclose(data.body("right/link").xquat, expected, atol=1e-6)
+    # Each robot's first keyframe is combined into one
+    assert [model.key(i).name for i in range(model.nkey)] == ["home"]
+    np.testing.assert_allclose(data.qpos, [0.5, 0.25])
+    np.testing.assert_allclose(data.ctrl, [0.5, 0.25])
+
+
+def test_build_sim_without_keyframes():
+    sim = open_sim()
+    add_sim_robot(
+        sim, mujoco.MjSpec.from_string(ARM.split("<keyframe>")[0] + "</mujoco>"), "arm"
+    )
+
+    model, data = build_sim(sim)
+
+    assert model.nkey == 0
+    np.testing.assert_array_equal(data.qpos, [0])
+
+
+def test_get_joint_actuators_for_robot():
+    sim = open_sim()
+    add_sim_robot(sim, mujoco.MjSpec.from_string(ARM), "left")
+    add_sim_robot(sim, mujoco.MjSpec.from_string(ARM), "right", (2, 0, 0))
+    model, _ = build_sim(sim)
+
+    actuator_ids, qpos_ids = get_joint_actuators(model, "right")
+
+    np.testing.assert_array_equal(actuator_ids, [1])
+    np.testing.assert_array_equal(qpos_ids, [1])

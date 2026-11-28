@@ -1,7 +1,6 @@
 """Motion planning for MuJoCo robots using mink for IK and OMPL for collision-free paths."""
 
 import itertools
-from functools import partial
 from typing import cast
 
 import mink
@@ -13,7 +12,7 @@ from ompl import geometric as og
 from ompl import util as ou
 
 from .message import JointState, Pose, Trajectory
-from .simulator import get_joint_actuators
+from .simulator import get_joint_actuators, get_robot_joints
 
 
 class PlanningError(RuntimeError):
@@ -38,11 +37,12 @@ def solve_ik(
     tolerance: float = 1e-4,
     attempts: int = 10,
     seed: int | None = None,
+    joint_ids: npt.ArrayLike | None = None,
 ) -> npt.NDArray[np.float64]:
     """Returns collision-free joint positions that move a body or site to a position and optional wxyz quaternion.
 
-    The first attempt starts from qpos and later attempts start from random joint positions,
-    which a seed makes repeatable.
+    The first attempt starts from qpos and later attempts start from random positions of the joints
+    in joint_ids, or of every joint, which a seed makes repeatable.
     """
     is_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, frame) >= 0
     frame_type = "site" if is_site else "body"
@@ -60,9 +60,16 @@ def solve_ik(
     data = mujoco.MjData(model)
     rng = np.random.default_rng(seed)
 
+    qpos = np.asarray(qpos, dtype=np.float64)
+    joint_ids = np.arange(model.njnt) if joint_ids is None else np.asarray(joint_ids)
+    lower, upper = joint_limits(model)
     for attempt in range(attempts):
-        initial = qpos if attempt == 0 else rng.uniform(*joint_limits(model))
-        configuration = mink.Configuration(model, np.asarray(initial, dtype=np.float64))
+        initial = qpos.copy()
+        if attempt > 0:
+            # Joints outside joint_ids don't move the frame, so the solver leaves them as they are
+            qpos_ids = model.jnt_qposadr[joint_ids]
+            initial[qpos_ids] = rng.uniform(lower[joint_ids], upper[joint_ids])
+        configuration = mink.Configuration(model, initial)
         for _ in range(max_iterations):
             pose = configuration.get_transform_frame_to_world(frame, frame_type)
             if orientation is None:
@@ -103,33 +110,46 @@ def plan_path(
     goal: npt.ArrayLike,
     timeout: float = 1.0,
     seed: int | None = None,
+    joint_ids: npt.ArrayLike | None = None,
 ) -> npt.NDArray[np.float64]:
-    """Returns collision-free waypoints of joint positions from start to goal, repeatable with a seed."""
-    if np.any(model.jnt_type < int(mujoco.mjtJoint.mjJNT_SLIDE)):
+    """Returns collision-free waypoints of joint positions from start to goal, repeatable with a seed.
+
+    Only the joints in joint_ids, or every joint, move. The others stay at their start positions.
+    """
+    joint_ids = np.arange(model.njnt) if joint_ids is None else np.asarray(joint_ids)
+    if np.any(model.jnt_type[joint_ids] < int(mujoco.mjtJoint.mjJNT_SLIDE)):
         raise ValueError("Only hinge and slide joints are supported")
-    lower, upper = joint_limits(model)
+    qpos_ids = model.jnt_qposadr[joint_ids]
+    lower, upper = (limits[joint_ids] for limits in joint_limits(model))
     start = np.asarray(start, dtype=np.float64)
     goal = np.asarray(goal, dtype=np.float64)
     data = mujoco.MjData(model)
+
+    def is_valid(state: ob.State) -> bool:
+        joint_positions = start.copy()
+        joint_positions[qpos_ids] = cast(ob.RealVectorStateType, state)[0:dimension]
+        return is_collision_free(model, data, joint_positions)
+
     for name, joint_positions in (("start", start), ("goal", goal)):
         if (
-            np.any(joint_positions < lower)
-            or np.any(joint_positions > upper)
+            np.any(joint_positions[qpos_ids] < lower)
+            or np.any(joint_positions[qpos_ids] > upper)
             or not is_collision_free(model, data, joint_positions)
         ):
             raise PlanningError(
                 f"The {name} is in collision or outside the joint limits"
             )
 
-    bounds = ob.RealVectorBounds(model.nq)
+    dimension = len(qpos_ids)
+    bounds = ob.RealVectorBounds(dimension)
     bounds.low = lower.tolist()
     bounds.high = upper.tolist()
-    space = ob.RealVectorStateSpace(model.nq)
+    space = ob.RealVectorStateSpace(dimension)
     space.setBounds(bounds)
     start_state = cast(ob.RealVectorStateType, space.allocState())
-    start_state[0 : model.nq] = start.tolist()
+    start_state[0:dimension] = start[qpos_ids].tolist()
     goal_state = cast(ob.RealVectorStateType, space.allocState())
-    goal_state[0 : model.nq] = goal.tolist()
+    goal_state[0:dimension] = goal[qpos_ids].tolist()
 
     if seed is not None:
         # OMPL logs an error when reseeding after its first use, but new planners still use the seed
@@ -139,7 +159,7 @@ def plan_path(
         ou.setLogLevel(log_level)
 
     setup = og.SimpleSetup(space)
-    setup.setStateValidityChecker(partial(is_collision_free, model, data))
+    setup.setStateValidityChecker(is_valid)
     setup.setStartAndGoalStates(start_state, goal_state)
     setup.getSpaceInformation().setStateValidityCheckingResolution(0.001)
     setup.setPlanner(og.RRTConnect(setup.getSpaceInformation()))
@@ -147,10 +167,9 @@ def plan_path(
     if not setup.haveExactSolutionPath():
         raise PlanningError(f"No path found within {timeout} seconds")
     setup.simplifySolution()
-    states = setup.getSolutionPath().getStates()
-    path = np.array(
-        [cast(ob.RealVectorStateType, state)[0 : model.nq] for state in states]
-    )
+    path = np.tile(start, (len(setup.getSolutionPath().getStates()), 1))
+    for row, state in enumerate(setup.getSolutionPath().getStates()):
+        path[row, qpos_ids] = cast(ob.RealVectorStateType, state)[0:dimension]
     return path
 
 
@@ -234,13 +253,23 @@ def plan_trajectory(
     max_velocity: npt.ArrayLike = 1.0,
     max_acceleration: npt.ArrayLike = 2.0,
     seed: int | None = None,
+    robot: str | None = None,
 ) -> Trajectory:
-    """Plan a collision-free trajectory from the current joint positions to a frame's goal pose."""
+    """Plan a collision-free trajectory from the current joint positions to a frame's goal pose.
+
+    With several robots from add_sim_robot, pass the robot's name to move only its joints.
+    """
+    joint_ids = np.array(get_robot_joints(model, robot), dtype=np.intp)
+    robot_qpos_ids = model.jnt_qposadr[joint_ids]
     # Physics can push joints slightly past their limits, which the planner rejects
-    start = np.clip(data.qpos, *joint_limits(model))
-    goal = solve_ik(model, start, frame, goal_pose, seed=seed)
-    path = plan_path(model, start, goal, seed=seed)
-    actuator_ids, qpos_ids = get_joint_actuators(model)
+    start = data.qpos.copy()
+    lower, upper = joint_limits(model)
+    start[robot_qpos_ids] = np.clip(
+        start[robot_qpos_ids], lower[joint_ids], upper[joint_ids]
+    )
+    goal = solve_ik(model, start, frame, goal_pose, seed=seed, joint_ids=joint_ids)
+    path = plan_path(model, start, goal, seed=seed, joint_ids=joint_ids)
+    actuator_ids, qpos_ids = get_joint_actuators(model, robot)
     trajectory = time_path(path[:, qpos_ids], max_velocity, max_acceleration, data.time)
     trajectory.actuator_ids = actuator_ids.tolist()
     return trajectory

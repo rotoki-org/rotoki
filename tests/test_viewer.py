@@ -105,7 +105,7 @@ def test_render_cameras(urdf_path):
             server,
             urdf,
             np.array([5.0, 0, 0]),
-            np.array([1.0, 0, 0, 0]),
+            (0.0, 0.0, 0.0),
             {"camera": panel},
         )
 
@@ -150,7 +150,11 @@ def test_render_camera_on_rotated_robot(urdf_path):
     client = MagicMock()
     # Turned to face -x, so the camera link 1 m up still looks along the world's -x
     render_camera(
-        client, urdf, "camera", robot_position=(2, 0, 0), robot_wxyz=(0, 0, 0, 1)
+        client,
+        urdf,
+        "camera",
+        robot_position=(2, 0, 0),
+        robot_orientation=(0, 0, np.pi),
     )
 
     kwargs = client.get_render.call_args.kwargs
