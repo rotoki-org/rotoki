@@ -1,4 +1,4 @@
-"""Records messages sent on any channel, then replays them. Run examples/receive.py to see the replay."""
+"""Records messages sent on any channel, then replays them. Run `rotoki-receive` to see the replay."""
 
 from rotoki import Recorder
 

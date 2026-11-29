@@ -266,7 +266,10 @@ def test_add_sim_camera_updates_panel():
 
     assert server.gui.add_image.call_args.kwargs["label"] == "top"
     renderer.assert_called_once_with(model, 24, 32)
-    renderer.return_value.update_scene.assert_called_with(data, camera=0)
+    # It draws a copy of the sim's state, never the data the sim is stepping
+    drawn = renderer.return_value.update_scene.call_args.args[0]
+    assert drawn is not data
+    assert renderer.return_value.update_scene.call_args.kwargs == {"camera": 0}
     assert image is frame
 
 

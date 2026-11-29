@@ -208,8 +208,15 @@ def _render_sim_camera(
         started.put(error)
         return
     started.put(None)
+    # Drawing a scene uses the data's scratch memory, which the sim's own thread is stepping with,
+    # so draw from a copy of where everything is instead, posed on this thread
+    snapshot = mujoco.MjData(model)
     while True:
-        renderer.update_scene(data, camera=camera_id)
+        snapshot.qpos[:] = data.qpos
+        snapshot.mocap_pos[:] = data.mocap_pos
+        snapshot.mocap_quat[:] = data.mocap_quat
+        mujoco.mj_fwdPosition(model, snapshot)
+        renderer.update_scene(snapshot, camera=camera_id)
         panel.image = renderer.render()
         time.sleep(period)
 

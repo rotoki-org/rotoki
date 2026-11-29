@@ -7,12 +7,8 @@ from rotoki import compose
 
 def main() -> None:
     here = Path(__file__).parent
-    compose(
-        *(
-            str(here / name)
-            for name in ("sim.py", "bridge.py", "commander.py", "recorder.py")
-        )
-    )
+    programs = ["sim.py", "bridge.py", "commander.py", "recorder.py"]
+    compose(*[str(here / program) for program in programs])
 
 
 if __name__ == "__main__":
