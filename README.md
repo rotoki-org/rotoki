@@ -1,4 +1,4 @@
-Robotics tool kit for communication, simulation, and visualization.
+Robotics tool kit to rapidly develop performant, cross-platform software.
 
 In under 10 lines of code you can:
 - [Simulate](src/rotoki/examples/showcase.py) and [view](src/rotoki/examples/view.py) over 200 existing robots, or your own
