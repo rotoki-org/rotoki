@@ -35,6 +35,6 @@ uvx --python 3.13 --from rotoki rotoki-bridge    # Bridge messages to ROS 2 runn
 
 </details>
 
-Install by running `uv init` and `uv add rotoki`. If you prefer pip, `pip install rotoki`.
+Add to your uv project by running `uv add rotoki`
 
 
