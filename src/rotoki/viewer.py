@@ -2,6 +2,7 @@
 
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import viser
 import viser.transforms as tf
 import yourdfpy
 from viser.extras import ViserUrdf
+from viser.theme import TitlebarConfig
 
 from .message import Image, Orientation
 from .node import Node
@@ -19,7 +21,34 @@ from .topology import get_edges, graph_svg
 
 def open_viewer(host: str = "0.0.0.0", port: int = 8080) -> viser.ViserServer:
     """Start a viser web viewer server to add robots, scene objects, and GUI controls to."""
-    return viser.ViserServer(host=host, port=port)
+    server = viser.ViserServer(host=host, port=port)
+    set_banner(server, "Viewer")
+    return server
+
+
+def _banner_svg(text: str, color: str) -> str:
+    """Return a data URL of an SVG image of text, for showing in the titlebar."""
+    width = 14 * len(text) + 8
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="32" viewBox="0 0 {width} 32">'
+        f'<text x="0" y="23" font-family="sans-serif" font-size="22" font-weight="600" fill="{color}">{text}</text>'
+        "</svg>"
+    )
+    return "data:image/svg+xml," + urllib.parse.quote(svg)
+
+
+def set_banner(server: viser.ViserServer, text: str, dark_mode: bool = False) -> None:
+    """Show text in a titlebar across the top of the viewer, in a light theme or a dark one."""
+    titlebar: TitlebarConfig = {
+        "buttons": None,
+        "image": {
+            "image_url_light": _banner_svg(text, "#212529"),
+            "image_url_dark": _banner_svg(text, "#f8f9fa"),
+            "image_alt": text,
+            "href": None,
+        },
+    }
+    server.gui.configure_theme(titlebar_content=titlebar, dark_mode=dark_mode)
 
 
 def add_camera(
@@ -178,6 +207,66 @@ def _update_node_graph(node: Node, panel: viser.GuiHtmlHandle, period: float) ->
         if node.active and (latest := get_edges(node.session)) != edges:
             edges = latest
             panel.content = graph_svg(edges)
+
+
+def add_path(
+    server: viser.ViserServer,
+    name: str,
+    points: npt.ArrayLike,
+    color: tuple[int, int, int] = (255, 140, 0),
+    thickness: float = 0.01,
+    visible: bool = True,
+) -> viser.LineSegmentsHandle:
+    """Draw a line through 3D world points, like from get_frame_path or get_route_path, replacing any path of the same name."""
+    points = np.asarray(points, dtype=np.float64)
+    segments = np.stack([points[:-1], points[1:]], axis=1)
+    return server.scene.add_line_segments(
+        f"/{name}", segments, color, thickness=thickness, visible=visible
+    )
+
+
+class Paths:
+    """Paths drawn in a viewer by name, shown or hidden together by a Show paths checkbox. Make one with add_paths."""
+
+    def __init__(self, server: viser.ViserServer, visible: bool = True):
+        self.server = server
+        self.handles: dict[str, viser.LineSegmentsHandle] = {}
+        with server.gui.add_folder("Planning"):
+            self.checkbox = server.gui.add_checkbox("Show paths", visible)
+        self.checkbox.on_update(lambda _: self._show(self.checkbox.value))
+
+    def draw(
+        self,
+        name: str,
+        points: npt.ArrayLike,
+        color: tuple[int, int, int] = (255, 140, 0),
+        thickness: float = 0.01,
+    ) -> viser.LineSegmentsHandle:
+        """Draw a path through 3D world points, replacing any path of the same name."""
+        handle = add_path(
+            self.server, name, points, color, thickness, self.checkbox.value
+        )
+        self.handles[name] = handle
+        return handle
+
+    def remove(self, name: str) -> None:
+        """Remove a path, if there is one by that name."""
+        if (handle := self.handles.pop(name, None)) is not None:
+            handle.remove()
+
+    def clear(self) -> None:
+        """Remove every path."""
+        for name in list(self.handles):
+            self.remove(name)
+
+    def _show(self, visible: bool) -> None:
+        for handle in self.handles.values():
+            handle.visible = visible
+
+
+def add_paths(server: viser.ViserServer, visible: bool = True) -> Paths:
+    """Add a Show paths checkbox to the viewer, returning Paths to draw planned paths with that it shows or hides."""
+    return Paths(server, visible)
 
 
 def run_viewer(server: viser.ViserServer) -> None:

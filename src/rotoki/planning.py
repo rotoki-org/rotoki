@@ -1,6 +1,7 @@
 """Motion planning for MuJoCo robots using mink for IK and OMPL for collision-free paths."""
 
 import itertools
+from collections.abc import Sequence
 from typing import cast
 
 import mink
@@ -41,8 +42,8 @@ def solve_ik(
 ) -> npt.NDArray[np.float64]:
     """Returns collision-free joint positions that move a body or site to a position and optional wxyz quaternion.
 
-    The first attempt starts from qpos and later attempts start from random positions of the joints
-    in joint_ids, or of every joint, which a seed makes repeatable.
+    Only the joints in joint_ids, or every joint, move. The first attempt starts from qpos and later
+    attempts start from random positions of those joints, which a seed makes repeatable.
     """
     is_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, frame) >= 0
     frame_type = "site" if is_site else "body"
@@ -62,11 +63,13 @@ def solve_ik(
 
     qpos = np.asarray(qpos, dtype=np.float64)
     joint_ids = np.arange(model.njnt) if joint_ids is None else np.asarray(joint_ids)
+    # Hold joints outside joint_ids still, like a mobile manipulator's base
+    frozen = [d for d in range(model.nv) if model.dof_jntid[d] not in joint_ids]
+    constraints = [mink.DofFreezingTask(model, frozen)] if frozen else []
     lower, upper = joint_limits(model)
     for attempt in range(attempts):
         initial = qpos.copy()
         if attempt > 0:
-            # Joints outside joint_ids don't move the frame, so the solver leaves them as they are
             qpos_ids = model.jnt_qposadr[joint_ids]
             initial[qpos_ids] = rng.uniform(lower[joint_ids], upper[joint_ids])
         configuration = mink.Configuration(model, initial)
@@ -79,7 +82,13 @@ def solve_ik(
             if np.linalg.norm(error) < tolerance:
                 break
             velocity = mink.solve_ik(
-                configuration, [task], 0.1, "daqp", damping=1e-3, limits=limits
+                configuration,
+                [task],
+                0.1,
+                "daqp",
+                damping=1e-3,
+                limits=limits,
+                constraints=constraints,
             )
             configuration.integrate_inplace(velocity, 0.1)
         else:
@@ -123,6 +132,11 @@ def plan_path(
     lower, upper = (limits[joint_ids] for limits in joint_limits(model))
     start = np.asarray(start, dtype=np.float64)
     goal = np.asarray(goal, dtype=np.float64)
+    # Unlimited joints can wind past ±pi, so search a turn either side of their start and goal
+    unlimited = ~model.jnt_limited[joint_ids].astype(bool)
+    ends = np.stack([start[qpos_ids], goal[qpos_ids]])
+    lower = np.where(unlimited, ends.min(axis=0) - np.pi, lower)
+    upper = np.where(unlimited, ends.max(axis=0) + np.pi, upper)
     data = mujoco.MjData(model)
 
     def is_valid(state: ob.State) -> bool:
@@ -229,6 +243,30 @@ def sample_path(trajectory: Trajectory, time: float) -> npt.NDArray[np.float64]:
     return positions
 
 
+def get_frame_path(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    frame: str,
+    trajectory: Trajectory,
+) -> npt.NDArray[np.float64]:
+    """Returns the world positions a body or site passes through along a trajectory from plan_trajectory.
+
+    Joints the trajectory doesn't drive stay at their current positions in data.
+    """
+    actuator_ids = np.asarray(trajectory.actuator_ids, dtype=np.intp)
+    qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
+    is_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, frame) >= 0
+    scratch = mujoco.MjData(model)
+    scratch.qpos[:] = data.qpos
+    points = []
+    for state in trajectory.states:
+        scratch.qpos[qpos_ids] = state.positions
+        mujoco.mj_kinematics(model, scratch)
+        frame_data = scratch.site(frame) if is_site else scratch.body(frame)
+        points.append(frame_data.xpos.copy())
+    return np.array(points)
+
+
 def apply_controls(
     data: mujoco.MjData,
     ctrl: npt.ArrayLike | Trajectory,
@@ -254,22 +292,28 @@ def plan_trajectory(
     max_acceleration: npt.ArrayLike = 2.0,
     seed: int | None = None,
     robot: str | None = None,
+    fixed_joints: Sequence[int] = (),
 ) -> Trajectory:
     """Plan a collision-free trajectory from the current joint positions to a frame's goal pose.
 
-    With several robots from add_sim_robot, pass the robot's name to move only its joints.
+    With several robots from add_sim_robot, pass the robot's name to move only its joints. Joints in
+    fixed_joints stay where they are, like a mobile manipulator's base from get_wheeled_base.
     """
-    joint_ids = np.array(get_robot_joints(model, robot), dtype=np.intp)
-    robot_qpos_ids = model.jnt_qposadr[joint_ids]
+    joint_ids = np.array(
+        [j for j in get_robot_joints(model, robot) if j not in fixed_joints],
+        dtype=np.intp,
+    )
     # Physics can push joints slightly past their limits, which the planner rejects
     start = data.qpos.copy()
-    lower, upper = joint_limits(model)
-    start[robot_qpos_ids] = np.clip(
-        start[robot_qpos_ids], lower[joint_ids], upper[joint_ids]
+    limited = joint_ids[model.jnt_limited[joint_ids].astype(bool)]
+    start[model.jnt_qposadr[limited]] = np.clip(
+        start[model.jnt_qposadr[limited]], *model.jnt_range[limited].T
     )
     goal = solve_ik(model, start, frame, goal_pose, seed=seed, joint_ids=joint_ids)
     path = plan_path(model, start, goal, seed=seed, joint_ids=joint_ids)
     actuator_ids, qpos_ids = get_joint_actuators(model, robot)
+    moving = ~np.isin(model.actuator_trnid[actuator_ids, 0], fixed_joints)
+    actuator_ids, qpos_ids = actuator_ids[moving], qpos_ids[moving]
     trajectory = time_path(path[:, qpos_ids], max_velocity, max_acceleration, data.time)
     trajectory.actuator_ids = actuator_ids.tolist()
     return trajectory

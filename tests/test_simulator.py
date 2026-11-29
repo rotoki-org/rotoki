@@ -1,11 +1,14 @@
+import time
 from unittest.mock import ANY, MagicMock, patch
 
 import mujoco
 import numpy as np
 import pytest
 
-from rotoki.message import JointState, Trajectory
+from rotoki.message import JointState, Orientation, Trajectory
 from rotoki.simulator import (
+    add_sim_box,
+    add_sim_camera,
     add_sim_robot,
     build_sim,
     get_joint_actuators,
@@ -48,6 +51,8 @@ def test_run_sim():
     mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
     mock_viewer.return_value.run.assert_called_once_with()
     assert result is server
+    theme = server.gui.configure_theme.call_args.kwargs
+    assert theme["titlebar_content"]["image"]["image_alt"] == "Simulator"
 
     step_fn = mock_viewer.call_args.kwargs["step_fn"]
     step_fn(model, data)
@@ -211,3 +216,139 @@ def test_get_robot_joints_unknown_robot():
 
     with pytest.raises(ValueError, match="'right'"):
         get_robot_joints(model, "right")
+
+
+def test_add_sim_box_fixed_and_movable():
+    sim = mujoco.MjSpec()
+    add_sim_box(sim, "table", (0, 0, 0.5), (0.5, 0.5, 0.5))
+    add_sim_box(sim, "cube", (0, 0, 1.1), (0.05, 0.05, 0.05), mass=0.2)
+    model = sim.compile()
+    data = mujoco.MjData(model)
+
+    assert model.geom("table").bodyid == 0  # Fixed to the world
+    assert model.nq == 7 and model.body("cube").mass == pytest.approx(0.2)
+    for _ in range(500):
+        mujoco.mj_step(model, data)
+    # The cube falls onto the table and rests there
+    np.testing.assert_allclose(data.body("cube").xpos, [0, 0, 1.05], atol=2e-3)
+
+
+CAMERA_SCENE = """
+<mujoco>
+  <worldbody>
+    <light pos="0 0 3"/>
+    <geom type="box" size="1 1 0.1" rgba="1 0 0 1"/>
+    <camera name="top" pos="0 0 2"/>
+  </worldbody>
+</mujoco>
+"""
+
+
+def wait_for_image(panel: MagicMock) -> np.ndarray:
+    for _ in range(500):  # Wait for the thread's first render
+        if isinstance(panel.image, np.ndarray):
+            return panel.image
+        time.sleep(0.01)
+    raise AssertionError("The camera thread never rendered an image")
+
+
+def test_add_sim_camera_updates_panel():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
+    data = mujoco.MjData(model)
+    server = MagicMock()
+    frame = np.full((24, 32, 3), 7, dtype=np.uint8)
+
+    # A stand-in renderer, so this runs without OpenGL
+    with patch("rotoki.simulator.mujoco.Renderer") as renderer:
+        renderer.return_value.render.return_value = frame
+        add_sim_camera(server, model, data, "top", width=32, height=24, period=0.01)
+        image = wait_for_image(server.gui.add_image.return_value)
+
+    assert server.gui.add_image.call_args.kwargs["label"] == "top"
+    renderer.assert_called_once_with(model, 24, 32)
+    renderer.return_value.update_scene.assert_called_with(data, camera=0)
+    assert image is frame
+
+
+def test_add_sim_camera_reports_when_it_cant_render():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
+    server = MagicMock()
+
+    with (
+        patch(
+            "rotoki.simulator.mujoco.Renderer",
+            side_effect=mujoco.FatalError("no OpenGL"),
+        ),
+        pytest.raises(RuntimeError, match="no OpenGL.*MUJOCO_GL=egl"),
+    ):
+        add_sim_camera(server, model, mujoco.MjData(model), "top")
+
+    server.gui.add_image.return_value.remove.assert_called_once_with()
+
+
+def test_add_sim_camera_renders_the_scene():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    server = MagicMock()
+
+    try:
+        add_sim_camera(server, model, data, "top", width=32, height=24, period=0.01)
+    except RuntimeError as error:
+        pytest.skip(f"No OpenGL to render with here: {error}")
+    image = wait_for_image(server.gui.add_image.return_value)
+
+    assert image.shape == (24, 32, 3)
+    # The camera looks straight down at the red box
+    red, green, blue = image.reshape(-1, 3).mean(axis=0)
+    assert red > 50 and red > 2 * green and red > 2 * blue
+
+
+def test_add_sim_camera_unknown_name():
+    model = mujoco.MjModel.from_xml_string("<mujoco/>")
+
+    with pytest.raises(KeyError):
+        add_sim_camera(MagicMock(), model, mujoco.MjData(model), "missing")
+
+
+FLOATING = """
+<mujoco>
+  <option timestep="0.005" impratio="10"/>
+  <worldbody>
+    <body name="base">
+      <freejoint/>
+      <geom size="0.1"/>
+    </body>
+  </worldbody>
+  <keyframe>
+    <key name="home" qpos="0.5 0 1 1 0 0 0"/>
+  </keyframe>
+</mujoco>
+"""
+
+
+def test_build_sim_places_floating_robots_where_added():
+    sim = open_sim()
+    add_sim_robot(
+        sim, mujoco.MjSpec.from_string(FLOATING), "bot", (2, 3, 0), (0, 0, np.pi / 2)
+    )
+    _, data = build_sim(sim)
+
+    # The keyframe's pose, turned and moved to where the robot was added
+    np.testing.assert_allclose(data.qpos[:3], [2, 3.5, 1], atol=1e-9)
+    np.testing.assert_allclose(
+        data.qpos[3:], Orientation.from_rpy(0, 0, np.pi / 2).to_array(), atol=1e-9
+    )
+
+
+def test_add_sim_robot_keeps_first_robots_options_without_changing_specs():
+    sim = open_sim()
+    first = mujoco.MjSpec.from_string(ARM)
+    second = mujoco.MjSpec.from_string(FLOATING)
+    add_sim_robot(sim, first, "arm")
+    add_sim_robot(sim, second, "bot")
+
+    model = sim.compile()
+
+    assert model.opt.timestep == first.option.timestep
+    assert second.option.timestep == 0.005 and second.option.impratio == 10

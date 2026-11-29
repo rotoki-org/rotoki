@@ -10,10 +10,13 @@ from rotoki.viewer import (
     _render_cameras,
     add_camera,
     add_joint_control,
+    add_path,
+    add_paths,
     add_robot,
     open_viewer,
     render_camera,
     run_viewer,
+    set_banner,
 )
 
 URDF = """
@@ -222,3 +225,57 @@ def test_open_viewer():
 
     mock_server.assert_called_once_with(host="0.0.0.0", port=1234)
     assert server is mock_server.return_value
+    theme = server.gui.configure_theme.call_args.kwargs
+    assert theme["titlebar_content"]["image"]["image_alt"] == "Viewer"
+
+
+def test_add_path():
+    server = MagicMock()
+
+    add_path(server, "route", [[0, 0, 0], [1, 0, 0], [1, 1, 0]], (0, 0, 255))
+
+    name, segments, color = server.scene.add_line_segments.call_args.args
+    assert name == "/route" and color == (0, 0, 255)
+    np.testing.assert_array_equal(
+        segments, [[[0, 0, 0], [1, 0, 0]], [[1, 0, 0], [1, 1, 0]]]
+    )
+
+
+def test_set_banner_dark_mode():
+    server = MagicMock()
+
+    set_banner(server, "Replay", dark_mode=True)
+
+    theme = server.gui.configure_theme.call_args.kwargs
+    assert theme["dark_mode"] is True
+    assert theme["titlebar_content"]["image"]["image_alt"] == "Replay"
+
+
+def test_paths_follow_the_checkbox():
+    server = MagicMock()
+    handles: list[MagicMock] = []  # Each line drawn, as the mocks they are
+
+    def add_line_segments(*args, **kwargs):
+        handles.append(MagicMock(visible=kwargs["visible"]))
+        return handles[-1]
+
+    server.scene.add_line_segments.side_effect = add_line_segments
+    paths = add_paths(server)
+    checkbox = server.gui.add_checkbox.return_value
+    checkbox.value = True
+    on_update = checkbox.on_update.call_args.args[0]
+
+    paths.draw("route", [[0, 0, 0], [1, 0, 0]], (0, 0, 255))
+    checkbox.value = False
+    on_update(None)
+    paths.draw("arm", [[0, 0, 1], [0, 1, 1]])
+    route, arm = handles
+
+    assert server.gui.add_checkbox.call_args.args == ("Show paths", True)
+    assert route.visible is False and arm.visible is False  # New paths start hidden too
+    paths.remove("route")
+    paths.remove("route")  # Removing a missing path is fine
+    route.remove.assert_called_once_with()
+    paths.clear()
+    arm.remove.assert_called_once_with()
+    assert paths.handles == {}

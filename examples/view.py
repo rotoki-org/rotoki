@@ -1,4 +1,4 @@
-"""View two Unitree Go2s facing each other with joint sliders and front cameras until interrupted with Ctrl+C."""
+"""View two Unitree Go2s with joint sliders and cameras until interrupted with Ctrl+C."""
 
 from rotoki import add_robot, load_urdf, open_viewer, run_viewer
 
