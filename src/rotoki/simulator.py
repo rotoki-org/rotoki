@@ -1,5 +1,6 @@
 """Simulation utilities for MuJoCo robots."""
 
+import queue
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -166,16 +167,25 @@ def add_sim_camera(
     height: int = 240,
     period: float = 0.1,
 ) -> viser.GuiImageHandle:
-    """Add a panel showing what one of the sim's cameras sees, rendered by MuJoCo every period seconds."""
+    """Add a panel showing what one of the sim's cameras sees, rendered by MuJoCo every period seconds.
+
+    Raises RuntimeError if MuJoCo can't render, like on a machine without a display unless MUJOCO_GL=egl is set.
+    """
     camera_id = model.camera(
         camera
     ).id  # Fails now on a wrong name, not later in the thread
     panel = add_camera(server, camera, np.zeros((height, width, 3), dtype=np.uint8))
+    started: queue.Queue[Exception | None] = queue.Queue()
     threading.Thread(
         target=_render_sim_camera,
-        args=(model, data, camera_id, panel, width, height, period),
+        args=(model, data, camera_id, panel, width, height, period, started),
         daemon=True,
     ).start()
+    if (error := started.get()) is not None:
+        panel.remove()
+        raise RuntimeError(
+            f"MuJoCo can't render the {camera} camera: {error}. Without a display, try setting MUJOCO_GL=egl"
+        ) from error
     return panel
 
 
@@ -187,10 +197,17 @@ def _render_sim_camera(
     width: int,
     height: int,
     period: float,
+    started: "queue.Queue[Exception | None]",
 ) -> None:
     # The renderer's OpenGL context only works on the thread that made it, and making two at once can crash
-    with _RENDERER_LOCK:
-        renderer = mujoco.Renderer(model, height, width)
+    try:
+        with _RENDERER_LOCK:
+            renderer = mujoco.Renderer(model, height, width)
+    # MuJoCo fails without an OpenGL context, and a missing OpenGL library fails to load
+    except (mujoco.FatalError, RuntimeError, ImportError, OSError) as error:
+        started.put(error)
+        return
+    started.put(None)
     while True:
         renderer.update_scene(data, camera=camera_id)
         panel.image = renderer.render()

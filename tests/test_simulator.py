@@ -233,30 +233,74 @@ def test_add_sim_box_fixed_and_movable():
     np.testing.assert_allclose(data.body("cube").xpos, [0, 0, 1.05], atol=2e-3)
 
 
-def test_add_sim_camera():
-    model = mujoco.MjModel.from_xml_string("""
-    <mujoco>
-      <worldbody>
-        <light pos="0 0 3"/>
-        <geom type="box" size="1 1 0.1" rgba="1 0 0 1"/>
-        <camera name="top" pos="0 0 2"/>
-      </worldbody>
-    </mujoco>
-    """)
+CAMERA_SCENE = """
+<mujoco>
+  <worldbody>
+    <light pos="0 0 3"/>
+    <geom type="box" size="1 1 0.1" rgba="1 0 0 1"/>
+    <camera name="top" pos="0 0 2"/>
+  </worldbody>
+</mujoco>
+"""
+
+
+def wait_for_image(panel: MagicMock) -> np.ndarray:
+    for _ in range(500):  # Wait for the thread's first render
+        if isinstance(panel.image, np.ndarray):
+            return panel.image
+        time.sleep(0.01)
+    raise AssertionError("The camera thread never rendered an image")
+
+
+def test_add_sim_camera_updates_panel():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
+    data = mujoco.MjData(model)
+    server = MagicMock()
+    frame = np.full((24, 32, 3), 7, dtype=np.uint8)
+
+    # A stand-in renderer, so this runs without OpenGL
+    with patch("rotoki.simulator.mujoco.Renderer") as renderer:
+        renderer.return_value.render.return_value = frame
+        add_sim_camera(server, model, data, "top", width=32, height=24, period=0.01)
+        image = wait_for_image(server.gui.add_image.return_value)
+
+    assert server.gui.add_image.call_args.kwargs["label"] == "top"
+    renderer.assert_called_once_with(model, 24, 32)
+    renderer.return_value.update_scene.assert_called_with(data, camera=0)
+    assert image is frame
+
+
+def test_add_sim_camera_reports_when_it_cant_render():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
+    server = MagicMock()
+
+    with (
+        patch(
+            "rotoki.simulator.mujoco.Renderer",
+            side_effect=mujoco.FatalError("no OpenGL"),
+        ),
+        pytest.raises(RuntimeError, match="no OpenGL.*MUJOCO_GL=egl"),
+    ):
+        add_sim_camera(server, model, mujoco.MjData(model), "top")
+
+    server.gui.add_image.return_value.remove.assert_called_once_with()
+
+
+def test_add_sim_camera_renders_the_scene():
+    model = mujoco.MjModel.from_xml_string(CAMERA_SCENE)
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     server = MagicMock()
 
-    panel = add_sim_camera(server, model, data, "top", width=32, height=24, period=0.01)
+    try:
+        add_sim_camera(server, model, data, "top", width=32, height=24, period=0.01)
+    except RuntimeError as error:
+        pytest.skip(f"No OpenGL to render with here: {error}")
+    image = wait_for_image(server.gui.add_image.return_value)
 
-    assert server.gui.add_image.call_args.kwargs["label"] == "top"
-    for _ in range(200):  # Wait for the thread's first render
-        if isinstance(panel.image, np.ndarray):
-            break
-        time.sleep(0.01)
-    assert panel.image.shape == (24, 32, 3)
+    assert image.shape == (24, 32, 3)
     # The camera looks straight down at the red box
-    red, green, blue = panel.image.reshape(-1, 3).mean(axis=0)
+    red, green, blue = image.reshape(-1, 3).mean(axis=0)
     assert red > 50 and red > 2 * green and red > 2 * blue
 
 
