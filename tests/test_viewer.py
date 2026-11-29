@@ -253,18 +253,23 @@ def test_set_banner_dark_mode():
 
 def test_paths_follow_the_checkbox():
     server = MagicMock()
-    server.scene.add_line_segments.side_effect = lambda *a, **k: MagicMock(
-        visible=k["visible"]
-    )
+    handles: list[MagicMock] = []  # Each line drawn, as the mocks they are
+
+    def add_line_segments(*args, **kwargs):
+        handles.append(MagicMock(visible=kwargs["visible"]))
+        return handles[-1]
+
+    server.scene.add_line_segments.side_effect = add_line_segments
     paths = add_paths(server)
     checkbox = server.gui.add_checkbox.return_value
     checkbox.value = True
     on_update = checkbox.on_update.call_args.args[0]
 
-    route = paths.draw("route", [[0, 0, 0], [1, 0, 0]], (0, 0, 255))
+    paths.draw("route", [[0, 0, 0], [1, 0, 0]], (0, 0, 255))
     checkbox.value = False
     on_update(None)
-    arm = paths.draw("arm", [[0, 0, 1], [0, 1, 1]])
+    paths.draw("arm", [[0, 0, 1], [0, 1, 1]])
+    route, arm = handles
 
     assert server.gui.add_checkbox.call_args.args == ("Show paths", True)
     assert route.visible is False and arm.visible is False  # New paths start hidden too
