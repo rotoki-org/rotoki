@@ -1,5 +1,6 @@
 """Navigation for wheeled mobile bases using OMPL for collision-free routes in the plane."""
 
+import copy
 from dataclasses import dataclass, field
 from typing import Literal, cast
 
@@ -21,6 +22,7 @@ class WheeledBase:
     kind: Literal["planar", "differential"]
     body_id: int
     robot_body_ids: set[int]
+    joint_ids: list[int]
     qpos_ids: npt.NDArray[np.intp]
     actuator_ids: npt.NDArray[np.intp]
     start_qpos: npt.NDArray[np.float64]
@@ -73,17 +75,26 @@ def set_base_pose(base: WheeledBase, data: mujoco.MjData, pose: npt.ArrayLike) -
 
 
 def is_base_collision_free(
-    model: mujoco.MjModel, data: mujoco.MjData, base: WheeledBase, pose: npt.ArrayLike
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    base: WheeledBase,
+    pose: npt.ArrayLike,
+    clearance: float = 0.0,
 ) -> bool:
-    """Return whether the base at a pose is clear of everything but the floor and itself."""
+    """Return whether the base at a pose is at least clearance meters from everything but the floor and itself.
+
+    Near misses are only found within the geoms' margins, which plan_route raises to its clearance.
+    """
     set_base_pose(base, data, pose)
     mujoco.mj_kinematics(model, data)
     mujoco.mj_collision(model, data)
     geoms = data.contact.geom[: data.ncon]
-    touching = data.contact.dist[: data.ncon] > -1e-4
+    touching = data.contact.dist[: data.ncon] > clearance - 1e-4
     floor = np.any(model.geom_type[geoms] == mujoco.mjtGeom.mjGEOM_PLANE, axis=1)
     on_robot = np.isin(model.geom_bodyid[geoms], list(base.robot_body_ids))
-    return bool(np.all(touching | floor | np.all(on_robot, axis=1)))
+    # Only contacts between the robot and something else, ignoring itself and other robots' own contacts
+    between = on_robot.sum(axis=1) == 1
+    return bool(np.all(touching | floor | ~between))
 
 
 def plan_route(
@@ -95,10 +106,14 @@ def plan_route(
     max_angular_velocity: float = 1.0,
     timeout: float = 1.0,
     seed: int | None = None,
-    margin: float = 2.0,
+    clearance: float = 0.05,
+    search_margin: float = 2.0,
 ) -> Trajectory:
     """Plan a collision-free route for the base from its current pose to a goal, as a trajectory of x, y, and yaw."""
-    scratch = mujoco.MjData(model)
+    # A copy whose geoms report contacts within the clearance
+    planning_model = copy.copy(model)
+    planning_model.geom_margin[:] = np.maximum(planning_model.geom_margin, clearance)
+    scratch = mujoco.MjData(planning_model)
     scratch.qpos[:] = data.qpos
     start = get_base_pose(base, data)
     goal = np.array([goal_pose.position.x, goal_pose.position.y, start[2]])
@@ -116,8 +131,10 @@ def plan_route(
         goal[2] = np.arctan2(goal[1] - start[1], goal[0] - start[0])
 
     for name, pose in (("start", start), ("goal", goal)):
-        if not is_base_collision_free(model, scratch, base, pose):
-            raise PlanningError(f"The base's {name} is in collision")
+        if not is_base_collision_free(planning_model, scratch, base, pose, clearance):
+            raise PlanningError(
+                f"The base's {name} is in collision or within {clearance} m of an obstacle"
+            )
 
     if seed is not None:
         log_level = ou.getLogLevel()
@@ -127,8 +144,8 @@ def plan_route(
 
     space = ob.ReedsSheppStateSpace(0.05) if differential else ob.SE2StateSpace()
     bounds = ob.RealVectorBounds(2)
-    bounds.low = (np.minimum(start[:2], goal[:2]) - margin).tolist()
-    bounds.high = (np.maximum(start[:2], goal[:2]) + margin).tolist()
+    bounds.low = (np.minimum(start[:2], goal[:2]) - search_margin).tolist()
+    bounds.high = (np.maximum(start[:2], goal[:2]) + search_margin).tolist()
     space.setBounds(bounds)
 
     def to_pose(state: ob.State) -> list[float]:
@@ -136,7 +153,9 @@ def plan_route(
         return [state.getX(), state.getY(), state.getYaw()]
 
     def is_valid(state: ob.State) -> bool:
-        return is_base_collision_free(model, scratch, base, to_pose(state))
+        return is_base_collision_free(
+            planning_model, scratch, base, to_pose(state), clearance
+        )
 
     setup = og.SimpleSetup(space)
     setup.setStateValidityChecker(is_valid)
@@ -160,7 +179,7 @@ def plan_route(
         if differential:
             path = _turn_and_drive(path, keep_yaw=goal_pose.orientation is not None)
         path[:, 2] = start[2] + np.cumsum(_wrap(np.diff(path[:, 2], prepend=start[2])))
-        if _is_path_collision_free(model, scratch, base, path):
+        if _is_path_collision_free(planning_model, scratch, base, path, clearance):
             limits = [max_velocity, max_velocity, max_angular_velocity]
             return time_path(path, limits, np.multiply(limits, 2), data.time)
     raise PlanningError(f"No route found within {timeout} seconds")
@@ -190,6 +209,12 @@ def drive_route(base: WheeledBase, data: mujoco.MjData, route: Trajectory) -> No
     turn = reference_turn + reference_velocity * 8.0 * error_y + 4.0 * np.sin(error_yaw)
     wheel_speeds = velocity - turn * base.wheel_offsets
     data.ctrl[base.actuator_ids] = wheel_speeds / base.wheel_scales
+
+
+def get_route_path(route: Trajectory, height: float = 0.02) -> npt.NDArray[np.float64]:
+    """Returns the world positions the base's center passes through along a route from plan_route, at a height."""
+    path = np.array([state.positions for state in route.states])
+    return np.column_stack([path[:, :2], np.full(len(path), height)])
 
 
 def _differential_base(
@@ -230,6 +255,7 @@ def _differential_base(
         kind="differential",
         body_id=body,
         robot_body_ids=_subtree(model, body),
+        joint_ids=[free, *wheels],
         qpos_ids=np.arange(adr, adr + 7),
         actuator_ids=np.array(actuators, dtype=np.intp),
         start_qpos=data.qpos[adr : adr + 7].copy(),
@@ -288,6 +314,7 @@ def _planar_base(
         kind="planar",
         body_id=body,
         robot_body_ids=_subtree(model, int(model.jnt_bodyid[planar_joints[0]])),
+        joint_ids=planar_joints,
         qpos_ids=qpos_ids,
         actuator_ids=np.array(actuators, dtype=np.intp),
         start_qpos=data.qpos[qpos_ids].copy(),
@@ -357,6 +384,7 @@ def _is_path_collision_free(
     data: mujoco.MjData,
     base: WheeledBase,
     path: npt.NDArray[np.float64],
+    clearance: float,
 ) -> bool:
     """Check poses along each straight or turning step, every 2 cm or 2 degrees."""
     for row in range(len(path) - 1):
@@ -370,7 +398,7 @@ def _is_path_collision_free(
         )
         for fraction in np.linspace(0, 1, steps + 1):
             pose = start + fraction * (end - start)
-            if not is_base_collision_free(model, data, base, pose):
+            if not is_base_collision_free(model, data, base, pose, clearance):
                 return False
     return True
 

@@ -2,10 +2,11 @@ import mujoco
 import numpy as np
 import pytest
 
-from rotoki.message import Orientation, Pose, Position
+from rotoki.message import JointState, Orientation, Pose, Position, Trajectory
 from rotoki.navigation import (
     drive_route,
     get_base_pose,
+    get_route_path,
     get_wheeled_base,
     is_base_collision_free,
     plan_route,
@@ -23,8 +24,8 @@ DIFFERENTIAL = f"""
     <body name="bot/base" pos="0 0 0.05">
       <freejoint/>
       <geom type="box" size="0.15 0.1 0.03" pos="0 0 0.03" mass="2"/>
-      <geom type="sphere" size="0.02" pos="0.12 0 -0.03" friction="0 0 0"/>
-      <geom type="sphere" size="0.02" pos="-0.12 0 -0.03" friction="0 0 0"/>
+      <geom type="sphere" size="0.02" pos="0.12 0 -0.03" condim="1" priority="1"/>
+      <geom type="sphere" size="0.02" pos="-0.12 0 -0.03" condim="1" priority="1"/>
       <body name="bot/left" pos="0 0.13 0" euler="-90 0 0">
         <joint name="bot/left" type="hinge" axis="0 0 1" armature="0.01"/>
         <geom type="cylinder" size="0.05 0.01" mass="0.5"/>
@@ -134,3 +135,14 @@ def test_plan_route_goal_in_collision():
     base = get_wheeled_base(model, data, "bot")
     with pytest.raises(PlanningError, match="goal"):
         plan_route(model, data, base, Pose.from_xyz(1.0, 0.0, 0.0))
+
+
+def test_get_route_path():
+    route = Trajectory(
+        states=[JointState([0.0, 0.0, 0.0]), JointState([1.0, 2.0, 1.5])],
+        times=[0.0, 1.0],
+    )
+
+    np.testing.assert_allclose(
+        get_route_path(route, height=0.1), [[0, 0, 0.1], [1, 2, 0.1]]
+    )

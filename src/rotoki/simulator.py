@@ -1,5 +1,7 @@
 """Simulation utilities for MuJoCo robots."""
 
+import threading
+import time
 from collections.abc import Callable, Sequence
 
 import mujoco
@@ -10,6 +12,7 @@ from mjviser import Viewer
 
 from .loader import RobotSource, load_mjcf_spec
 from .message import Orientation, Trajectory
+from .viewer import add_camera, set_banner
 
 
 def get_joint_positions(data: mujoco.MjData) -> npt.NDArray[np.float64]:
@@ -54,9 +57,14 @@ def add_sim_robot(
     """Add a robot by name from a source, or from load_mjcf_spec, at a position and roll, pitch, yaw orientation in radians, prefixing its element names with name."""
     if isinstance(robot, str):
         robot = load_mjcf_spec(robot, source=source)
+    else:
+        robot = robot.copy()  # Leave the caller's spec as it was
+    # Attaching keeps the world's options, so take them from the first robot, and give them to
+    # the rest so MuJoCo doesn't warn about each option they differ in
     if not sim.frames:
-        # Attaching keeps the world's options, so take them from the first robot
         sim.option = robot.option
+    else:
+        robot.option = sim.option
     frame = sim.worldbody.add_frame(
         name=name,
         pos=np.asarray(position, dtype=np.float64).tolist(),
@@ -71,15 +79,55 @@ def add_sim_box(
     position: npt.ArrayLike,
     size: npt.ArrayLike,
     rgba: npt.ArrayLike = (0.6, 0.6, 0.6, 1.0),
+    mass: float | None = None,
 ) -> None:
-    """Add a fixed box obstacle at a position, with size as half extents along x, y, and z."""
-    sim.worldbody.add_geom(
+    """Add a box at a position, with size as half extents along x, y, and z, fixed as an obstacle or free to move with a mass in kg."""
+    parent = sim.worldbody
+    if mass is not None:
+        parent = sim.worldbody.add_body(
+            name=name, pos=np.asarray(position, dtype=np.float64).tolist()
+        )
+        parent.add_freejoint(name=name)
+        position = (0.0, 0.0, 0.0)
+    parent.add_geom(
         name=name,
         type=mujoco.mjtGeom.mjGEOM_BOX,
         pos=np.asarray(position, dtype=np.float64).tolist(),
         size=np.asarray(size, dtype=np.float64).tolist(),
         rgba=np.asarray(rgba, dtype=np.float64).tolist(),
+        **({} if mass is None else {"mass": mass}),
     )
+
+
+def _place_free_joints(
+    sim: mujoco.MjSpec,
+    model: mujoco.MjModel,
+    robot: str,
+    key_qpos: npt.NDArray[np.float64],
+    qpos: npt.NDArray[np.float64],
+) -> None:
+    """Move a robot's floating base poses from its keyframe into the world, by the frame add_sim_robot placed it at.
+
+    A keyframe gives a free joint's pose in the robot's own file, which attaching it doesn't move.
+    """
+    frame = next((f for f in sim.frames if f.name == robot), None)
+    if frame is None:
+        return
+    rotation = np.zeros(9)
+    mujoco.mju_quat2Mat(rotation, frame.quat)
+    for joint in range(model.njnt):
+        body = model.body(model.jnt_bodyid[joint]).name
+        if model.jnt_type[joint] != mujoco.mjtJoint.mjJNT_FREE or not body.startswith(
+            f"{robot}/"
+        ):
+            continue
+        adr = model.jnt_qposadr[joint]
+        qpos[adr : adr + 3] = (
+            frame.pos + rotation.reshape(3, 3) @ key_qpos[adr : adr + 3]
+        )
+        mujoco.mju_mulQuat(
+            qpos[adr + 3 : adr + 7], frame.quat, key_qpos[adr + 3 : adr + 7]
+        )
 
 
 def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
@@ -91,9 +139,10 @@ def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
     if first_keys:
         qpos = model.qpos0.copy()
         ctrl = np.zeros(model.nu)
-        for key in first_keys.values():
+        for robot, key in first_keys.items():
             qpos += model.key_qpos[key] - model.qpos0
             ctrl += model.key_ctrl[key]
+            _place_free_joints(sim, model, robot, model.key_qpos[key], qpos)
         for key in list(sim.keys):
             sim.delete(key)
         sim.add_key(name="home", qpos=qpos.tolist(), ctrl=ctrl.tolist())
@@ -103,6 +152,49 @@ def build_sim(sim: mujoco.MjSpec) -> tuple[mujoco.MjModel, mujoco.MjData]:
         reset_keyframe(model, data)
     mujoco.mj_forward(model, data)
     return model, data
+
+
+_RENDERER_LOCK = threading.Lock()
+
+
+def add_sim_camera(
+    server: viser.ViserServer,
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    camera: str,
+    width: int = 320,
+    height: int = 240,
+    period: float = 0.1,
+) -> viser.GuiImageHandle:
+    """Add a panel showing what one of the sim's cameras sees, rendered by MuJoCo every period seconds."""
+    camera_id = model.camera(
+        camera
+    ).id  # Fails now on a wrong name, not later in the thread
+    panel = add_camera(server, camera, np.zeros((height, width, 3), dtype=np.uint8))
+    threading.Thread(
+        target=_render_sim_camera,
+        args=(model, data, camera_id, panel, width, height, period),
+        daemon=True,
+    ).start()
+    return panel
+
+
+def _render_sim_camera(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    camera_id: int,
+    panel: viser.GuiImageHandle,
+    width: int,
+    height: int,
+    period: float,
+) -> None:
+    # The renderer's OpenGL context only works on the thread that made it, and making two at once can crash
+    with _RENDERER_LOCK:
+        renderer = mujoco.Renderer(model, height, width)
+    while True:
+        renderer.update_scene(data, camera=camera_id)
+        panel.image = renderer.render()
+        time.sleep(period)
 
 
 def run_sim(
@@ -118,6 +210,7 @@ def run_sim(
     from .planning import apply_controls  # planning imports this module
 
     server = server if server is not None else viser.ViserServer()
+    set_banner(server, "Simulator")
     if isinstance(controller, Trajectory):
         controller = [controller]
 

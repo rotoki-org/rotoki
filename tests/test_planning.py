@@ -8,6 +8,7 @@ from rotoki.message import JointState, Orientation, Pose, Position, Trajectory
 from rotoki.planning import (
     PlanningError,
     apply_controls,
+    get_frame_path,
     plan_path,
     plan_trajectory,
     sample_path,
@@ -214,3 +215,57 @@ def test_plan_path_moves_only_joint_ids():
 
     np.testing.assert_allclose(path[[0, -1], :2], [[0, 0], [-1, 1]])
     assert np.all(path[:, 2:] == [0.7, -0.4])
+
+
+MOBILE_ARM = """
+<mujoco>
+  <worldbody>
+    <body name="base">
+      <joint name="x" type="slide" axis="1 0 0" range="-5 5"/>
+      <geom type="box" size="0.1 0.1 0.05" contype="0" conaffinity="0"/>
+      <body name="link" pos="0 0 0.1">
+        <joint name="shoulder" type="hinge" axis="0 0 1"/>
+        <geom type="capsule" fromto="0 0 0 0.5 0 0" size="0.02" contype="0" conaffinity="0"/>
+        <site name="tip" pos="0.5 0 0"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def test_solve_ik_holds_joints_outside_joint_ids():
+    model = mujoco.MjModel.from_xml_string(MOBILE_ARM)
+
+    # Reachable by sliding the base, but only the shoulder may move, so the arm swings to it instead
+    qpos = solve_ik(
+        model, [1.0, 0.0], "tip", Pose(Position(1.0, 0.5, 0.1)), joint_ids=[1]
+    )
+
+    assert qpos[0] == 1.0
+    assert qpos[1] == pytest.approx(np.pi / 2, abs=1e-3)
+
+
+def test_plan_path_unlimited_joint_past_pi():
+    model = mujoco.MjModel.from_xml_string(MOBILE_ARM)
+
+    # The shoulder is unlimited, so it can start and end past pi
+    path = plan_path(model, [0.0, 3.3], [0.0, 3.6], joint_ids=[1], seed=0)
+
+    np.testing.assert_allclose(path[[0, -1], 1], [3.3, 3.6])
+
+
+def test_get_frame_path():
+    model = mujoco.MjModel.from_xml_string(ARM)
+    data = mujoco.MjData(model)
+    # Actuator 0 drives j1, so only the elbow bends, from straight to a right angle
+    trajectory = Trajectory(
+        states=[JointState([0.0]), JointState([np.pi / 2])],
+        times=[0.0, 1.0],
+        actuator_ids=[0],
+    )
+
+    points = get_frame_path(model, data, "tip", trajectory)
+
+    np.testing.assert_allclose(points, [[1.0, 0, 0], [0.5, 0.5, 0]], atol=1e-9)
+    np.testing.assert_array_equal(data.qpos, [0, 0])  # The data is left as it was
