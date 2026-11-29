@@ -1,0 +1,43 @@
+name: Release
+
+# Publish to PyPI when a version tag like v0.1.0 is pushed
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # For PyPI trusted publishing, so no token is stored
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: latest
+
+      - name: Check the tag matches the version
+        run: |
+          version="v$(uv version --short)"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match pyproject.toml's version $version"
+            exit 1
+          fi
+
+      - name: Build
+        run: uv build
+
+      - name: Check the wheel installs and imports
+        run: uv run --isolated --no-project --with dist/*.whl python -c "import rotoki"
+
+      - name: Publish
+        run: uv publish --trusted-publishing always

@@ -3,6 +3,9 @@ name = "rotoki"
 version = "0.1.0"
 description = "Robotics tool kit for communication, simulation, and visualization."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "David Dorf" }]
 requires-python = ">=3.13, <3.14"
 dependencies = [
     "eclipse-zenoh>=1.10.2",
@@ -19,8 +22,22 @@ dependencies = [
     "yourdfpy>=0.0.60",
 ]
 
+[project.urls]
+Repository = "https://github.com/rotoki-org/rotoki"
+
 [project.scripts]
 rotoki-demo = "rotoki.examples.mobile_manipulator.main:main"
+rotoki-showcase = "rotoki.examples:showcase"
+rotoki-view = "rotoki.examples:view"
+rotoki-plan = "rotoki.examples:plan"
+rotoki-navigate = "rotoki.examples:navigate"
+rotoki-send = "rotoki.examples:send"
+rotoki-receive = "rotoki.examples:receive"
+rotoki-schedule = "rotoki.examples:schedule"
+rotoki-record = "rotoki.examples:record"
+rotoki-graph = "rotoki.examples:graph"
+rotoki-compose = "rotoki.examples:compose"
+rotoki-bridge = "rotoki.examples:bridge"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]
