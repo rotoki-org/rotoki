@@ -9,10 +9,9 @@ In under 10 lines of code you can:
 - Create custom robotics [messages](src/rotoki/message.py)
 - [Bridge](src/rotoki/examples/bridge.py) messages to ROS 2 (rmw_zenoh)
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Supports Linux, macOS, and Windows.
-
 Try it out by running the [mobile manipulator](src/rotoki/examples/mobile_manipulator/main.py) example:
 
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Supports Linux, macOS, and Windows.
 ```sh
 uvx --python 3.13 --from rotoki rotoki-demo
 ```
