@@ -1,18 +1,20 @@
 """Navigation for wheeled mobile bases using OMPL for collision-free routes in the plane."""
 
+from __future__ import annotations
+
 import copy
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import mujoco
 import numpy as np
 import numpy.typing as npt
-from ompl import base as ob
-from ompl import geometric as og
-from ompl import util as ou
 
 from .message import Orientation, Pose, Trajectory
-from .planning import PlanningError, sample_path, time_path
+from .planning import PlanningError, _require_ompl, sample_path, time_path
+
+if TYPE_CHECKING:
+    from ompl import base as ob
 
 
 @dataclass
@@ -110,6 +112,11 @@ def plan_route(
     search_margin: float = 2.0,
 ) -> Trajectory:
     """Plan a collision-free route for the base from its current pose to a goal, as a trajectory of x, y, and yaw."""
+    _require_ompl()
+    from ompl import base as ob
+    from ompl import geometric as og
+    from ompl import util as ou
+
     # A copy whose geoms report contacts within the clearance
     planning_model = copy.copy(model)
     planning_model.geom_margin[:] = np.maximum(planning_model.geom_margin, clearance)

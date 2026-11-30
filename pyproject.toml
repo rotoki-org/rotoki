@@ -15,7 +15,7 @@ dependencies = [
     "mujoco>=4.0.1",
     "mujoco-menagerie>=2026.11.3",
     "numpy>=2.5.5",
-    "ompl>=2.0.1",
+    "ompl>=2.0.1; sys_platform != 'win32'",  # No Windows builds on PyPI
     "robot-descriptions>=3.4.0",
     "rosbags>=0.11.11",
     "viser>=1.1.1",
