@@ -134,7 +134,7 @@ def to_ros(message: Message, frame_id: str = "", stamp: int | None = None) -> An
                 _array(velocities),
                 _array(efforts),
             )
-        case Trajectory(states, times):
+        case Trajectory(states, times, joint_names):
             points = [
                 ros.trajectory_msgs__msg__JointTrajectoryPoint(
                     _array(state.positions),
@@ -145,7 +145,7 @@ def to_ros(message: Message, frame_id: str = "", stamp: int | None = None) -> An
                 )
                 for state, seconds in zip(states, times, strict=True)
             ]
-            names = states[0].names if states else None
+            names = joint_names or (states[0].names if states else None)
             return ros.trajectory_msgs__msg__JointTrajectory(
                 header, names or [], points
             )
@@ -313,7 +313,7 @@ def _trajectory(m: Any) -> Trajectory:
         for p in m.points
     ]
     times = [p.time_from_start.sec + p.time_from_start.nanosec / 1e9 for p in m.points]
-    return Trajectory(states, times)
+    return Trajectory(states, times, list(m.joint_names) or None)
 
 
 def _image(m: Any) -> Image:
