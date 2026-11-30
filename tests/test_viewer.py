@@ -227,6 +227,15 @@ def test_open_viewer():
     assert server is mock_server.return_value
     theme = server.gui.configure_theme.call_args.kwargs
     assert theme["titlebar_content"]["image"]["image_alt"] == "Viewer"
+    assert theme["dark_mode"] is False
+
+
+def test_open_viewer_dark_mode():
+    with patch("rotoki.viewer.viser.ViserServer") as mock_server:
+        open_viewer(dark_mode=True)
+
+    theme = mock_server.return_value.gui.configure_theme.call_args.kwargs
+    assert theme["dark_mode"] is True
 
 
 def test_add_path():
