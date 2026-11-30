@@ -1,12 +1,36 @@
 [project]
 name = "rotoki"
 version = "0.3.0"
-description = "Robotics tool kit for communication, simulation, and visualization."
+description = "Robotics tool kit to rapidly develop performant, cross-platform software."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "David Dorf" }]
 requires-python = ">=3.13, <3.14"
+keywords = [
+    "robotics",
+    "simulation",
+    "mujoco",
+    "zenoh",
+    "ros2",
+    "motion-planning",
+    "navigation",
+    "visualization",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = [
     "eclipse-zenoh>=1.10.2",
     "mink>=1.4.0",
@@ -23,7 +47,10 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/rotoki-org/rotoki"
 Repository = "https://github.com/rotoki-org/rotoki"
+Issues = "https://github.com/rotoki-org/rotoki/issues"
+Releases = "https://github.com/rotoki-org/rotoki/releases"
 
 [project.scripts]
 rotoki-demo = "rotoki.examples.mobile_manipulator.main:main"
