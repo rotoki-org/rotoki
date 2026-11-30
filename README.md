@@ -12,6 +12,9 @@ In under 10 lines of code you can:
 Try it out by running the [mobile manipulator](src/rotoki/examples/mobile_manipulator/main.py) example:
 
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Supports Linux, macOS, and Windows.
+
+> [!NOTE]
+> On Windows, trajectory planning and navigation are unavailable because [OMPL](https://pypi.org/project/ompl/) has no Windows builds on PyPI. This includes `rotoki-demo`, `rotoki-plan`, and `rotoki-navigate`. Run them on Linux, macOS, or [WSL](https://learn.microsoft.com/windows/wsl/install). Everything else works on Windows.
 ```sh
 uvx --python 3.13 --from rotoki rotoki-demo
 ```

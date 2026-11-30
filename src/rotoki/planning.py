@@ -1,16 +1,16 @@
 """Motion planning for MuJoCo robots using mink for IK and OMPL for collision-free paths."""
 
+from __future__ import annotations
+
+import importlib.util
 import itertools
 from collections.abc import Sequence
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import mink
 import mujoco
 import numpy as np
 import numpy.typing as npt
-from ompl import base as ob
-from ompl import geometric as og
-from ompl import util as ou
 
 from .message import JointState, Pose, Trajectory
 from .simulator import (
@@ -18,6 +18,18 @@ from .simulator import (
     get_named_joint_actuators,
     get_robot_joints,
 )
+
+if TYPE_CHECKING:
+    from ompl import base as ob
+
+
+def _require_ompl() -> None:
+    """Raises an ImportError explaining how to get OMPL, which has no Windows builds, if it is missing."""
+    if importlib.util.find_spec("ompl") is None:
+        raise ImportError(
+            "Path planning needs OMPL, which has no Windows builds on PyPI. "
+            "Run this on Linux, macOS, or WSL."
+        )
 
 
 class PlanningError(RuntimeError):
@@ -109,7 +121,7 @@ def is_collision_free(
     joint_positions: npt.NDArray[np.float64] | ob.State,
 ) -> bool:
     """Returns whether the joint positions are free of penetrating contacts."""
-    data.qpos[:] = cast(ob.RealVectorStateType, joint_positions)[0 : model.nq]
+    data.qpos[:] = cast("ob.RealVectorStateType", joint_positions)[0 : model.nq]
     mujoco.mj_kinematics(model, data)
     mujoco.mj_collision(model, data)
     # Ignore contacts that only touch, like closed gripper fingers
@@ -129,6 +141,11 @@ def plan_path(
 
     Only the joints in joint_ids, or every joint, move. The others stay at their start positions.
     """
+    _require_ompl()
+    from ompl import base as ob
+    from ompl import geometric as og
+    from ompl import util as ou
+
     joint_ids = np.arange(model.njnt) if joint_ids is None else np.asarray(joint_ids)
     if np.any(model.jnt_type[joint_ids] < int(mujoco.mjtJoint.mjJNT_SLIDE)):
         raise ValueError("Only hinge and slide joints are supported")
