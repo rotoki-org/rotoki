@@ -169,7 +169,7 @@ def test_get_joint_actuators_for_robot():
 def test_run_sim_follows_trajectory():
     model = mujoco.MjModel.from_xml_string(XML)
     data = mujoco.MjData(model)
-    trajectory = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], [1])
+    trajectory = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], ["j1"])
 
     with patch("rotoki.simulator.Viewer") as mock_viewer:
         run_sim(model, data, trajectory, server=MagicMock())
@@ -196,8 +196,8 @@ def test_add_sim_robot_by_name():
 def test_run_sim_follows_trajectories():
     model = mujoco.MjModel.from_xml_string(XML)
     data = mujoco.MjData(model)
-    first = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], [0])
-    second = Trajectory([JointState([-1.0]), JointState([-3.0])], [0.0, 1.0], [1])
+    first = Trajectory([JointState([0.5]), JointState([1.5])], [0.0, 1.0], ["j0"])
+    second = Trajectory([JointState([-1.0]), JointState([-3.0])], [0.0, 1.0], ["j1"])
 
     with patch("rotoki.simulator.Viewer") as mock_viewer:
         run_sim(model, data, [first, second], server=MagicMock())

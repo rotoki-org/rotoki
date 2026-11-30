@@ -53,6 +53,7 @@ HEADER = to_ros(JointState([]), "base_link", 3_500_000_000).header
                 JointState([1, -2], names=["a", "b"]),
             ],
             [0, 1.5],
+            ["a", "b"],
         ),
         Image.from_array(np.arange(24, dtype=np.uint8).reshape(2, 4, 3)),
         PointCloud.from_array(np.arange(12).reshape(4, 3)),

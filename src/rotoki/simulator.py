@@ -241,7 +241,7 @@ def run_sim(
     def step(model: mujoco.MjModel, data: mujoco.MjData) -> None:
         if isinstance(controller, Sequence):
             for trajectory in controller:
-                apply_controls(data, trajectory)
+                apply_controls(model, data, trajectory)
         elif controller is not None:
             controller(data)
         mujoco.mj_step(model, data)
@@ -282,3 +282,15 @@ def get_joint_actuators(
     ]
     qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
     return np.array(actuator_ids, dtype=np.intp), qpos_ids.astype(np.intp)
+
+
+def get_named_joint_actuators(
+    model: mujoco.MjModel, joint_names: Sequence[str]
+) -> npt.NDArray[np.intp]:
+    """Return the id of the actuator that drives each named hinge or slide joint, in the same order."""
+    actuator_ids, _ = get_joint_actuators(model)
+    by_joint = {int(model.actuator_trnid[i, 0]): int(i) for i in actuator_ids}
+    joint_ids = [model.joint(name).id for name in joint_names]
+    if missing := [n for n, j in zip(joint_names, joint_ids) if j not in by_joint]:
+        raise ValueError(f"No actuator drives the joints {missing}")
+    return np.array([by_joint[j] for j in joint_ids], dtype=np.intp)
