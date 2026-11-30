@@ -1,6 +1,6 @@
 # Mobile manipulator
 
-A TidyBot that carries a cube between two tables, then replays its recording on a loop. Run it with `rotoki-demo`.
+A TidyBot that carries a cube between two tables, then replays its recording on a loop.
 
 - `main.py` runs the other programs here at once, as separate processes
 - `sim.py` simulates the TidyBot, picking up the cube and carrying it to each goal it receives, with a wrist camera, planned paths, and a Teleop Mode to drive it yourself
