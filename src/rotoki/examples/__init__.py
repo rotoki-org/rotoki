@@ -9,44 +9,32 @@ def _run(example: str) -> None:
 
 
 def showcase() -> None:
-    _run("showcase")
+    _run("simulation.showcase")
 
 
 def view() -> None:
-    _run("view")
+    _run("visualization.view")
 
 
 def plan() -> None:
-    _run("plan")
+    _run("simulation.plan")
 
 
 def navigate() -> None:
-    _run("navigate")
+    _run("simulation.navigate")
 
 
 def send() -> None:
-    _run("send")
+    _run("communication.send")
 
 
 def receive() -> None:
-    _run("receive")
-
-
-def schedule() -> None:
-    _run("schedule")
+    _run("communication.receive")
 
 
 def record() -> None:
-    _run("record")
-
-
-def graph() -> None:
-    _run("graph")
-
-
-def compose() -> None:
-    _run("compose")
+    _run("communication.record")
 
 
 def bridge() -> None:
-    _run("bridge")
+    _run("communication.bridge")

@@ -19,10 +19,12 @@ from .node import Node
 from .topology import get_edges, graph_svg
 
 
-def open_viewer(host: str = "0.0.0.0", port: int = 8080) -> viser.ViserServer:
-    """Start a viser web viewer server to add robots, scene objects, and GUI controls to."""
+def open_viewer(
+    host: str = "0.0.0.0", port: int = 8080, dark_mode: bool = False
+) -> viser.ViserServer:
+    """Start a viser web viewer server to add robots, scene objects, and GUI controls to, in a light theme or a dark one."""
     server = viser.ViserServer(host=host, port=port)
-    set_banner(server, "Viewer")
+    set_banner(server, "Viewer", dark_mode)
     return server
 
 
