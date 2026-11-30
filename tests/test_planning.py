@@ -140,12 +140,19 @@ def test_apply_controls():
     data = mujoco.MjData(model)
     data.time = 0.25
 
-    apply_controls(data, [0.5, -0.25])
+    apply_controls(model, data, [0.5, -0.25])
     np.testing.assert_array_equal(data.ctrl, [0.5, -0.25])
-    apply_controls(data, [2.0], [1])
+    apply_controls(model, data, [2.0], [1])
     np.testing.assert_array_equal(data.ctrl, [0.5, 2.0])
-    apply_controls(data, Trajectory([JointState([0]), JointState([2])], [0, 1], [0]))
+    # Actuator 0 drives j1
+    trajectory = Trajectory([JointState([0]), JointState([2])], [0, 1], ["j1"])
+    apply_controls(model, data, trajectory)
     np.testing.assert_array_equal(data.ctrl, [0.5, 2.0])
+    # A joint without an actuator can't be driven
+    model = mujoco.MjModel.from_xml_string(MOBILE_ARM)
+    trajectory = Trajectory([JointState([0])], [0], ["shoulder"])
+    with pytest.raises(ValueError, match="shoulder"):
+        apply_controls(model, mujoco.MjData(model), trajectory)
 
 
 def test_plan_trajectory():
@@ -157,7 +164,7 @@ def test_plan_trajectory():
 
     trajectory = plan_trajectory(model, data, "tip", Pose.from_xyz(0.5, 0.8, 0), seed=0)
 
-    assert trajectory.actuator_ids == [0, 1]
+    assert trajectory.joint_names == ["j1", "j0"]
     assert trajectory.times[0] == 2.0
     # The actuators are listed in reverse joint order
     data.qpos[:] = trajectory.states[-1].positions[::-1]
@@ -199,7 +206,7 @@ def test_plan_trajectory_for_one_robot():
         model, data, "a/tip", Pose.from_xyz(0.5, 0.5, 0), seed=1, robot="a"
     )
 
-    assert trajectory.actuator_ids == [0, 1]
+    assert trajectory.joint_names == ["a/j1", "a/j0"]
     data.qpos[:2] = trajectory.states[-1].positions[::-1]
     mujoco.mj_kinematics(model, data)
     np.testing.assert_allclose(data.site("a/tip").xpos, [0.5, 0.5, 0], atol=1e-3)
@@ -258,11 +265,11 @@ def test_plan_path_unlimited_joint_past_pi():
 def test_get_frame_path():
     model = mujoco.MjModel.from_xml_string(ARM)
     data = mujoco.MjData(model)
-    # Actuator 0 drives j1, so only the elbow bends, from straight to a right angle
+    # Only the elbow bends, from straight to a right angle
     trajectory = Trajectory(
         states=[JointState([0.0]), JointState([np.pi / 2])],
         times=[0.0, 1.0],
-        actuator_ids=[0],
+        joint_names=["j1"],
     )
 
     points = get_frame_path(model, data, "tip", trajectory)

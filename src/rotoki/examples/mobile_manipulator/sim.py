@@ -313,7 +313,7 @@ def control(data):
         if routes:
             drive_route(base, data, routes[0])
         for trajectory in trajectories:
-            apply_controls(data, trajectory)
+            apply_controls(model, data, trajectory)
     elif replayed:
         data.qpos[:] = replayed[0]
         data.qvel[:] = 0.0

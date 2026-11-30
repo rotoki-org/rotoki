@@ -13,7 +13,11 @@ from ompl import geometric as og
 from ompl import util as ou
 
 from .message import JointState, Pose, Trajectory
-from .simulator import get_joint_actuators, get_robot_joints
+from .simulator import (
+    get_joint_actuators,
+    get_named_joint_actuators,
+    get_robot_joints,
+)
 
 
 class PlanningError(RuntimeError):
@@ -251,10 +255,10 @@ def get_frame_path(
 ) -> npt.NDArray[np.float64]:
     """Returns the world positions a body or site passes through along a trajectory from plan_trajectory.
 
-    Joints the trajectory doesn't drive stay at their current positions in data.
+    Joints the trajectory doesn't name stay at their current positions in data.
     """
-    actuator_ids = np.asarray(trajectory.actuator_ids, dtype=np.intp)
-    qpos_ids = model.jnt_qposadr[model.actuator_trnid[actuator_ids, 0]]
+    names = trajectory.joint_names or []
+    qpos_ids = np.array([model.joint(name).qposadr[0] for name in names], dtype=np.intp)
     is_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, frame) >= 0
     scratch = mujoco.MjData(model)
     scratch.qpos[:] = data.qpos
@@ -268,14 +272,18 @@ def get_frame_path(
 
 
 def apply_controls(
+    model: mujoco.MjModel,
     data: mujoco.MjData,
     ctrl: npt.ArrayLike | Trajectory,
     actuator_ids: npt.NDArray[np.intp] | list[int] | None = None,
 ) -> None:
-    """Write control inputs, or a trajectory sampled at the current time, to the robot's actuators."""
+    """Write control inputs, or a trajectory sampled at the current time, to the robot's actuators.
+
+    A trajectory drives the actuators of the joints it names, or every actuator if it names none.
+    """
     if isinstance(ctrl, Trajectory):
-        if actuator_ids is None:
-            actuator_ids = ctrl.actuator_ids
+        if actuator_ids is None and ctrl.joint_names:
+            actuator_ids = get_named_joint_actuators(model, ctrl.joint_names)
         ctrl = sample_path(ctrl, data.time)
     if actuator_ids is None:
         data.ctrl[:] = ctrl
@@ -315,5 +323,6 @@ def plan_trajectory(
     moving = ~np.isin(model.actuator_trnid[actuator_ids, 0], fixed_joints)
     actuator_ids, qpos_ids = actuator_ids[moving], qpos_ids[moving]
     trajectory = time_path(path[:, qpos_ids], max_velocity, max_acceleration, data.time)
-    trajectory.actuator_ids = actuator_ids.tolist()
+    joints = model.actuator_trnid[actuator_ids, 0]
+    trajectory.joint_names = [model.joint(j).name for j in joints]
     return trajectory

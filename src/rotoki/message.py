@@ -86,11 +86,11 @@ class JointState(Message):
 
 
 class Trajectory(Message):
-    """Joint states, the time in seconds to reach each one, and the actuators that drive them."""
+    """Joint states, the time in seconds to reach each one, and the names of the joints they position."""
 
     states: list[JointState]
     times: list[float]
-    actuator_ids: list[int] | None = None
+    joint_names: list[str] | None = None
 
 
 class Velocity(Message):
