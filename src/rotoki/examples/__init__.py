@@ -24,6 +24,18 @@ def navigate() -> None:
     _run("simulation.navigate")
 
 
+def splat_truck() -> None:
+    _run("splat_environment.truck")
+
+
+def splat_playroom() -> None:
+    _run("splat_environment.playroom")
+
+
+def splat_train() -> None:
+    _run("splat_environment.train")
+
+
 def send() -> None:
     _run("communication.send")
 
