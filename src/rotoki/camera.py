@@ -31,9 +31,8 @@ class FollowCamera:
         self._time = -np.inf
         self._heading: float | None = None
         self._target = np.zeros(3)
-        self._reach = (
-            1.0  # How much of the distance it's out, short of anything in the way
-        )
+        # How much of the distance it's out, short of anything in the way
+        self._reach = 1.0
 
     def __call__(self, data: mujoco.MjData) -> None:
         if not self.enabled:
@@ -72,8 +71,10 @@ class FollowCamera:
     def _broadcast(self, position: np.ndarray, look_at: np.ndarray) -> None:
         """Send every viewer the camera, along with the robots rather than apart from them."""
         send = self.server._websock_server.queue_message
-        send(_messages.SetCameraPositionMessage(tuple(map(float, position))))
-        send(_messages.SetCameraLookAtMessage(tuple(map(float, look_at))))
+        x, y, z = map(float, position)
+        send(_messages.SetCameraPositionMessage((x, y, z)))
+        x, y, z = map(float, look_at)
+        send(_messages.SetCameraLookAtMessage((x, y, z)))
 
     def _clear_reach(
         self, start: np.ndarray, end: np.ndarray, margin: float = 0.15

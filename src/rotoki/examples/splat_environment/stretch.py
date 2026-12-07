@@ -36,31 +36,15 @@ def add_basket(
     rgba: tuple[float, float, float, float] = (0.72, 0.55, 0.33, 1.0),
 ) -> None:
     """Add an open-topped square basket standing on the floor at center, an x, y, z point, as fixed boxes."""
-    x, y, z = (float(value) for value in np.asarray(center, dtype=np.float64))
-    boxes = {
-        "bottom": ((x, y, z + wall), (half_width, half_width, wall)),
-        "wall_x0": (
-            (x - half_width, y, z + height / 2),
-            (wall, half_width, height / 2),
-        ),
-        "wall_x1": (
-            (x + half_width, y, z + height / 2),
-            (wall, half_width, height / 2),
-        ),
-        "wall_y0": (
-            (x, y - half_width, z + height / 2),
-            (half_width, wall, height / 2),
-        ),
-        "wall_y1": (
-            (x, y + half_width, z + height / 2),
-            (half_width, wall, height / 2),
-        ),
-    }
-    for name, (position, size) in boxes.items():
+    w, h = half_width, height / 2
+    boxes = [((0, 0, wall), (w, w, wall))]  # The bottom, then the walls
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        boxes.append(((dx * w, dy * w, h), (wall if dx else w, wall if dy else w, h)))
+    for index, (offset, size) in enumerate(boxes):
         sim.worldbody.add_geom(
-            name=f"basket_{name}",
+            name=f"basket_{index}",
             type=mujoco.mjtGeom.mjGEOM_BOX,
-            pos=list(position),
+            pos=np.add(center, offset).tolist(),
             size=list(size),
             rgba=list(rgba),
         )
@@ -99,6 +83,11 @@ def with_basket(
 def _smooth(fraction: float) -> float:
     fraction = float(np.clip(fraction, 0, 1))
     return fraction * fraction * (3 - 2 * fraction)
+
+
+def _rotation(angle: float) -> npt.NDArray[np.float64]:
+    """The 2D rotation by an angle; its transpose turns world offsets into the frame of a base at that yaw."""
+    return np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
 
 
 def _yaw(quaternion: npt.NDArray[np.float64]) -> float:
@@ -154,7 +143,7 @@ class Stretch:
         self.rng = np.random.default_rng()
         self.script: Iterator[None] = self._tidy()
         self._last_time = data.time
-        self._put: tuple[float, float] | None = None
+        self._put: tuple[float, float, float] | None = None
 
     def _measure_hand(self, data: mujoco.MjData) -> None:
         """Find where the open fingertips' midpoint sits from the base, and how far below the lift, with the gripper
@@ -176,8 +165,7 @@ class Stretch:
             mujoco.mj_step(self.model, scratch)
         middle = scratch.xpos[self.tips].mean(axis=0)
         x, y, yaw = get_base_pose(self.base, scratch)
-        rotation = np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]])
-        local = rotation @ (middle[:2] - [x, y])
+        local = _rotation(yaw).T @ (middle[:2] - [x, y])
         # The arm telescopes toward the base's -y
         self.hand = local + [0.0, scratch.ten_length[self.extension]]
         self.tip_drop = float(scratch.qpos[self.lift_qpos] - middle[2])
@@ -219,14 +207,10 @@ class Stretch:
         best_length = np.inf
         for quarter in range(4):
             heading = yaw + quarter * np.pi / 2
-            rotation = np.array(
-                [
-                    [np.cos(heading), -np.sin(heading)],
-                    [np.sin(heading), np.cos(heading)],
-                ]
-            )
             for extension in REACHES:
-                spot = np.asarray(target)[:2] - rotation @ self.hand_at(extension)
+                spot = np.asarray(target)[:2] - _rotation(heading) @ self.hand_at(
+                    extension
+                )
                 if not self.floor.free[self.floor.to_cell(*spot)]:
                     continue
                 points = self.floor.find_path(start, spot)
@@ -237,9 +221,9 @@ class Stretch:
                     best, best_length = (float(heading), points), length
         return best
 
-    def put_cube(self, x: float, y: float) -> None:
+    def put_cube(self, x: float, y: float, yaw: float = 0.0) -> None:
         """Ask for the cube to be put on the floor at x, y at the next step, from any thread, like the viewer's."""
-        self._put = (x, y)
+        self._put = (x, y, yaw)
 
     def __call__(self, data: mujoco.MjData) -> None:
         self.data = data
@@ -252,7 +236,7 @@ class Stretch:
         next(self.script)
 
     def toss_cube(self) -> None:
-        """Put the cube somewhere on the floor the Stretch can reach it, away from the basket."""
+        """Put the cube, at the next step, somewhere on the floor the Stretch can reach it, away from the basket."""
         for _ in range(50):
             spot = self.floor.random_free(self.rng)
             yaw = self.rng.uniform(-np.pi / 4, np.pi / 4)
@@ -260,7 +244,7 @@ class Stretch:
                 np.linalg.norm(spot - self.basket[:2]) > 0.8
                 and self.parking(spot, yaw) is not None
             ):
-                self.place_cube(*spot, yaw)
+                self.put_cube(*spot, yaw)
                 return
 
     def _move(self, duration: float, **targets: float) -> Iterator[None]:
@@ -301,10 +285,7 @@ class Stretch:
         yield from self._drive(route_through(self.base, self.data, points, heading))
         # Close the last of the gap: drive along the base to line up, and reach across with the arm
         x, y, yaw_now = get_base_pose(self.base, self.data)
-        rotation = np.array(
-            [[np.cos(yaw_now), np.sin(yaw_now)], [-np.sin(yaw_now), np.cos(yaw_now)]]
-        )
-        local = rotation @ (np.asarray(target)[:2] - [x, y])
+        local = _rotation(yaw_now).T @ (np.asarray(target)[:2] - [x, y])
         yield from self._drive(
             nudge(self.base, self.data, local[0] - self.hand[0]), settle=0.5
         )
@@ -328,6 +309,7 @@ class Stretch:
                 self.say("The cube is in the basket, till a child takes it out again")
                 yield from self._wait(5.0)
                 self.toss_cube()
+                yield  # The next step puts it down and starts over
                 continue
             self.say("Going to pick up the cube")
             try:

@@ -107,13 +107,7 @@ stretch = Stretch(
 )
 
 
-@toss.on_click
-def _(_) -> None:
-    for _ in range(50):
-        spot = floor.random_free(stretch.rng)
-        if np.linalg.norm(spot - np.array(basket[:2])) > 0.8:
-            stretch.put_cube(*spot)
-            return
+toss.on_click(lambda _: stretch.toss_cube())
 
 
 @server.scene.on_click(modifier="shift")
@@ -125,11 +119,7 @@ def _(event) -> None:
     stretch.put_cube(*point[:2])
 
 
-def control(data) -> None:
-    stretch(data)
-
-
 print(
     f"Open http://localhost:{args.port} to watch, and Shift+click the floor to put the cube there"
 )
-run_sim(model, data, control, server, on_render=scene)
+run_sim(model, data, stretch, server, on_render=scene)

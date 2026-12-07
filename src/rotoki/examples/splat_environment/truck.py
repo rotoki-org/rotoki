@@ -13,7 +13,7 @@ from rotoki import (
     remove_floor,
     run_sim,
 )
-from rotoki.examples.splat_environment.gait import Follow, Trot
+from rotoki.examples.splat_environment.gait import LEGS, Follow, Trot
 from rotoki.examples.splat_environment.scene import (
     add_scene_terrain,
     load_scene,
@@ -35,7 +35,6 @@ LOOP = [
     (-4.4, -1.4),
 ]
 TERRAIN_SIZE = 12.0  # Half the width of the collision terrain, in m
-FEET = ["go2/FL", "go2/FR", "go2/RL", "go2/RR"]
 
 args = scene_arguments(__doc__.splitlines()[0], "truck").parse_args()
 splat = load_scene(args, "truck", SCALE)
@@ -58,7 +57,9 @@ scene = show_scene(
     server,
     splat,
     FollowCamera(server, model, "go2/base", ground=terrain.ground),
-    ContactShadows(server, model, "go2/base", terrain.ground, FEET),
+    ContactShadows(
+        server, model, "go2/base", terrain.ground, [f"go2/{leg}" for leg in LEGS]
+    ),
     follow=args.follow,
 )
 with server.gui.add_folder("Go2"):
@@ -77,13 +78,7 @@ def _(_) -> None:
     forward.visible = turn.visible = mode.value == "Drive"
 
 
-last_time = [0.0]
-
-
 def control(data) -> None:
-    if data.time < last_time[0] and follow is not None:
-        follow.nearest(data)  # The sim was reset: head for the waypoint ahead
-    last_time[0] = data.time
     if mode.value == "Patrol" and follow is not None:
         follow.speed = speed.value
         follow(data)

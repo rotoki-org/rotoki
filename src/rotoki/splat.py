@@ -254,25 +254,33 @@ def _filter(
     return reduce(windows, axis=0)
 
 
+def _flood(
+    seeds: npt.NDArray[np.bool_], allowed: npt.NDArray[np.bool_], diagonal: bool
+) -> npt.NDArray[np.bool_]:
+    """The allowed cells joined to the seed cells through allowed cells, through diagonals too if diagonal."""
+    reached = seeds & allowed
+    while True:
+        grown = reached.copy()
+        grown[1:] |= reached[:-1]
+        grown[:-1] |= reached[1:]
+        across = grown.copy() if diagonal else reached
+        grown[:, 1:] |= across[:, :-1]
+        grown[:, :-1] |= across[:, 1:]
+        grown &= allowed
+        if (grown == reached).all():
+            return reached
+        reached = grown
+
+
 def _fill_enclosed(
     grid: npt.NDArray[np.float64], step: float
 ) -> npt.NDArray[np.float64]:
     """Raise low cells walled in by cells over step high, which nothing could reach, to the height of the walls around them."""
     low = grid <= step
-    outside = np.zeros_like(low)
-    outside[[0, -1], :] = low[[0, -1], :]
-    outside[:, [0, -1]] |= low[:, [0, -1]]
-    while True:  # Spread in from the edges through low cells, not diagonally, as a corner isn't a gap
-        grown = outside.copy()
-        grown[1:] |= outside[:-1]
-        grown[:-1] |= outside[1:]
-        grown[:, 1:] |= outside[:, :-1]
-        grown[:, :-1] |= outside[:, 1:]
-        grown &= low
-        if (grown == outside).all():
-            break
-        outside = grown
-    enclosed = low & ~outside
+    edges = np.ones_like(low)
+    edges[1:-1, 1:-1] = False
+    # Spread in from the edges through low cells, not diagonally, as a corner isn't a gap
+    enclosed = low & ~_flood(edges, low, diagonal=False)
     grid = grid.copy()
     while enclosed.any():  # Fill from the walls inward
         grown = _filter(grid, np.max)

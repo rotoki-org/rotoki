@@ -1,6 +1,7 @@
 """What the splat examples share: their command line, loading a scene, its collision terrain, and showing it."""
 
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -95,23 +96,6 @@ def add_scene_terrain(
     return Terrain(heights, half_size)
 
 
-@dataclass
-class SceneView:
-    """The splat in the viewer, lit like the place, with a robot's shadows and a camera to follow it.
-
-    Pass it to run_sim's on_render to move the shadows and the camera each frame.
-    """
-
-    splat: viser.GaussianSplatHandle
-    camera: FollowCamera
-    shadows: ContactShadows | None = None
-
-    def __call__(self, data: mujoco.MjData) -> None:
-        if self.shadows is not None:
-            self.shadows(data)
-        self.camera(data)
-
-
 def show_scene(
     server: viser.ViserServer,
     splat: Splat,
@@ -119,12 +103,14 @@ def show_scene(
     shadows: ContactShadows | None = None,
     follow: bool = True,
     environment: Literal["apartment", "city", "park"] = "city",
-) -> SceneView:
-    """Show the splat lit like the place, and add a Scene folder to hide it and turn the follow camera on and off."""
+) -> Callable[[mujoco.MjData], None]:
+    """Show the splat lit like the place, and add a Scene folder to hide it and turn the follow camera on and off.
+
+    Pass what it returns to run_sim's on_render to move the shadows and the camera each frame.
+    """
     handle = add_splat(server, splat)
     light_like_splat(server, measure_light(splat), environment=environment)
     camera.enabled = follow
-    view = SceneView(handle, camera, shadows)
     ratio = camera.height / camera.distance
     with server.gui.add_folder("Scene"):
         show_splat = server.gui.add_checkbox("Show splat", True)
@@ -150,4 +136,9 @@ def show_scene(
         camera.distance = follow_distance.value
         camera.height = ratio * follow_distance.value
 
-    return view
+    def render(data: mujoco.MjData) -> None:
+        if shadows is not None:
+            shadows(data)
+        camera(data)
+
+    return render

@@ -10,9 +10,8 @@ LEGS = ("FL", "FR", "RL", "RR")
 HIPS = np.array(
     [[0.1934, 0.0465], [0.1934, -0.0465], [-0.1934, 0.0465], [-0.1934, -0.0465]]
 )
-THIGH_OFFSET = (
-    0.0955  # From the hip joint out to the thigh, so the foot sits outside the hip
-)
+# From the hip joint out to the thigh, so the foot sits outside the hip
+THIGH_OFFSET = 0.0955
 THIGH = CALF = 0.213  # Leg segment lengths in m
 PHASES = np.array([0.0, 0.5, 0.5, 0.0])  # Diagonal legs move together in a trot
 
@@ -48,13 +47,8 @@ class Trot:
         kp: float = 150.0,
         kd: float = 2.0,
     ):
-        self.height, self.period, self.lift, self.kp, self.kd = (
-            height,
-            period,
-            lift,
-            kp,
-            kd,
-        )
+        self.height, self.period, self.lift = height, period, lift
+        self.kp, self.kd = kp, kd
         self.forward = 0.0
         self.turn = 0.0
         self.actuators = np.array(
@@ -153,22 +147,18 @@ class Follow:
         speed: float = 0.5,
         reach: float = 0.5,
     ):
-        self.trot, self.waypoints, self.speed, self.reach = (
-            trot,
-            list(waypoints),
-            speed,
-            reach,
-        )
+        self.trot, self.waypoints = trot, list(waypoints)
+        self.speed, self.reach = speed, reach
         self.index = 0
-
-    def nearest(self, data: mujoco.MjData) -> None:
-        """Start from the waypoint ahead of the closest one, as after a reset."""
-        x, y, _ = base_pose(data, self.trot)
-        distances = [np.hypot(wx - x, wy - y) for wx, wy in self.waypoints]
-        self.index = (int(np.argmin(distances)) + 1) % len(self.waypoints)
+        self._time = 0.0
 
     def __call__(self, data: mujoco.MjData) -> None:
         x, y, heading = base_pose(data, self.trot)
+        # After a reset, or back from driving or standing: head for the waypoint after the nearest
+        if not 0 <= data.time - self._time < 0.1:
+            distances = [np.hypot(wx - x, wy - y) for wx, wy in self.waypoints]
+            self.index = (int(np.argmin(distances)) + 1) % len(self.waypoints)
+        self._time = data.time
         goal_x, goal_y = self.waypoints[self.index]
         if np.hypot(goal_x - x, goal_y - y) < self.reach:
             self.index = (self.index + 1) % len(self.waypoints)

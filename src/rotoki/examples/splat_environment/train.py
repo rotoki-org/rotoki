@@ -21,7 +21,8 @@ from rotoki.examples.splat_environment.scene import (
 
 SCALE = 2.4  # Meters per splat unit, from the train's 4.4 m height and 14 m length
 TERRAIN_SIZE = 25.0  # Half the width of the collision terrain, in m
-MAX_HEIGHT = 8.0  # Taller than the trees and the train, so the terrain has their full height
+# Taller than the trees and the train, so the terrain has their full height
+MAX_HEIGHT = 8.0
 TRAIN = (-1.16, -1.35, 0.0)  # The middle of the train, on the ground
 TRAIN_AXIS = 0.495  # The direction it points, in radians from x
 # The lap: 10 m along the train each way and 5 m out to its sides, 2.5 m up along its sides and 6 m over its ends, to
@@ -38,9 +39,8 @@ sim = open_sim()
 remove_floor(sim)  # The viewer draws it as a grid over the splat's ground
 terrain = add_scene_terrain(sim, splat, TERRAIN_SIZE, args.flat, max_height=MAX_HEIGHT)
 lap = inspection_lap(center, TRAIN_AXIS, RADII, HEIGHTS, speed=1.0)
-pad, heading = lap(
-    0.0
-)  # Take off from the ground under where the lap starts
+# Take off from the ground under where the lap starts
+pad, heading = lap(0.0)
 pad[2] = terrain.ground(*pad[:2])
 add_sim_robot(sim, "skydio_x2", "drone", pad, (0.0, 0.0, heading))
 # The X2 model steps every 10 ms, which beats against the viewer's 60 frames a second, so the drone advances one

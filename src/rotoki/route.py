@@ -10,6 +10,7 @@ import numpy.typing as npt
 from .message import Trajectory
 from .navigation import WheeledBase, get_base_pose
 from .planning import time_path
+from .splat import _flood
 
 
 def _clearance(raised: npt.NDArray[np.bool_], reach: int) -> npt.NDArray[np.float64]:
@@ -24,24 +25,6 @@ def _clearance(raised: npt.NDArray[np.bool_], reach: int) -> npt.NDArray[np.floa
             ]
             distance[shifted] = np.minimum(distance[shifted], length)
     return distance
-
-
-def _reachable(
-    free: npt.NDArray[np.bool_], seed: tuple[int, int]
-) -> npt.NDArray[np.bool_]:
-    """The free cells joined to a seed cell, through free cells, diagonals included."""
-    reached = np.zeros_like(free)
-    reached[seed] = free[seed]
-    while True:
-        grown = reached.copy()
-        grown[1:] |= reached[:-1]
-        grown[:-1] |= reached[1:]
-        grown[:, 1:] |= grown[:, :-1]
-        grown[:, :-1] |= grown[:, 1:]
-        grown &= free
-        if (grown == reached).all():
-            return reached
-        reached = grown
 
 
 class FloorMap:
@@ -60,18 +43,17 @@ class FloorMap:
         self.half_size = half_size
         self.cell = 2 * half_size / heights.shape[0]
         reach = int(np.ceil(3 * radius / self.cell)) + 1
-        clearance = _clearance(heights > 0, reach) * self.cell
-        self.clearance = (
-            clearance  # From each cell to the nearest raised one, up to 3 radii
-        )
-        self.free = clearance > radius
-        self.free = _reachable(self.free, self.to_cell(*np.asarray(start)[:2]))
+        # From each cell to the nearest raised one, up to 3 radii
+        self.clearance = clearance = _clearance(heights > 0, reach) * self.cell
+        seed = np.zeros(heights.shape, dtype=bool)
+        seed[self.to_cell(*np.asarray(start)[:2])] = True
+        self.free = _flood(seed, clearance > radius, diagonal=True)
         # Rather pass farther from things, at no cost from twice the radius out
         self.cost = 1 + 2 * np.clip(2 - clearance / radius, 0, 1)
 
     def to_cell(self, x: float, y: float) -> tuple[int, int]:
         """The row, along y, and column, along x, of the cell under a point, clipped to the map."""
-        last = self.free.shape[0] - 1
+        last = self.clearance.shape[0] - 1
         column = int(np.clip((x + self.half_size) / self.cell, 0, last))
         row = int(np.clip((y + self.half_size) / self.cell, 0, last))
         return row, column
