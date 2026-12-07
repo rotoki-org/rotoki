@@ -3,6 +3,7 @@
 import queue
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 
 import mujoco
@@ -221,6 +222,68 @@ def _render_sim_camera(
         time.sleep(period)
 
 
+class Playback:
+    """The simulation's recent poses, to show it at a time that keeps pace with the clock."""
+
+    def __init__(
+        self, model: mujoco.MjModel, delay: float = 2 / 60, history: float = 0.5
+    ) -> None:
+        self.model, self.delay = model, delay
+        self.shown = mujoco.MjData(model)
+        # Each step's time, when it was taken, and the pose it stepped to
+        self._poses: deque[tuple[float, float, npt.NDArray[np.float64]]] = deque(
+            maxlen=max(int(history / model.opt.timestep), 2)
+        )
+        self._time: float | None = None  # The time shown
+        self._clock = 0.0  # When it was shown
+
+    def record(self, data: mujoco.MjData) -> None:
+        """Keep the pose the simulation stepped to, after each step."""
+        if self._poses and data.time < self._poses[-1][0]:
+            self._poses.clear()  # Reset
+            self._time = None
+        self._poses.append((data.time, time.perf_counter(), data.qpos.copy()))
+
+    def show(self, data: mujoco.MjData) -> mujoco.MjData:
+        """The simulation a delay ago, at a time that has kept pace with the clock since the last frame shown."""
+        now = time.perf_counter()
+        if len(self._poses) < 2:
+            return data
+        (first, first_clock, _), (latest, latest_clock, _) = (
+            self._poses[0],
+            self._poses[-1],
+        )
+        target = latest - self.delay
+        if self._time is None or abs(target - self._time) > 4 * self.delay:
+            self._time = target  # Starting, or far off after a pause or a stall: jump
+        else:
+            # Simulated seconds a second, over the poses kept, as the viewer runs it
+            rate = (latest - first) / max(latest_clock - first_clock, 1e-6)
+            # Keep pace with the clock, and draw gently back to the delay behind
+            self._time += rate * (now - self._clock)
+            self._time += 0.1 * (target - self._time)
+        self._clock = now
+        self._time = float(np.clip(self._time, first, latest))
+        self._pose_at(self._time)
+        self.shown.mocap_pos[:] = data.mocap_pos
+        self.shown.mocap_quat[:] = data.mocap_quat
+        self.shown.time = self._time
+        mujoco.mj_kinematics(self.model, self.shown)
+        return self.shown
+
+    def _pose_at(self, at: float) -> None:
+        """Set the shown pose to the recorded poses interpolated at a time."""
+        times = [t for t, _, _ in self._poses]
+        after = min(int(np.searchsorted(times, at)), len(times) - 1)
+        before = max(after - 1, 0)
+        (start, _, first), (end, _, second) = self._poses[before], self._poses[after]
+        fraction = 0.0 if end <= start else (at - start) / (end - start)
+        velocity = np.zeros(self.model.nv)
+        mujoco.mj_differentiatePos(self.model, velocity, 1.0, first, second)
+        self.shown.qpos[:] = first
+        mujoco.mj_integratePos(self.model, self.shown.qpos, velocity, fraction)
+
+
 def run_sim(
     model: mujoco.MjModel,
     data: mujoco.MjData,
@@ -229,6 +292,8 @@ def run_sim(
     | Sequence[Trajectory]
     | None = None,
     server: viser.ViserServer | None = None,
+    on_render: Callable[[mujoco.MjData], None] | None = None,
+    smooth: bool = False,
 ) -> viser.ViserServer:
     """Simulate a world's robots in a viser web viewer until interrupted with Ctrl+C, following trajectories or calling a controller each step."""
     from .planning import apply_controls  # planning imports this module
@@ -245,8 +310,24 @@ def run_sim(
         elif controller is not None:
             controller(data)
         mujoco.mj_step(model, data)
+        if playback is not None:
+            playback.record(data)
 
-    Viewer(model, data, step_fn=step, server=server).run()
+    playback = Playback(model) if smooth else None
+
+    def render(scene) -> None:
+        shown = data if playback is None else playback.show(data)
+        if on_render is None:
+            scene.update_from_mjdata(shown)
+            return
+        # Send the robots and what on_render shows, such as a camera, in one batch, so the browser shows them in
+        # the same frame
+        with server.atomic():
+            scene.update_from_mjdata(shown)
+            on_render(shown)
+        server.flush()
+
+    Viewer(model, data, step_fn=step, render_fn=render, server=server).run()
     return server
 
 

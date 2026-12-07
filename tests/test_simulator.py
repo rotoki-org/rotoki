@@ -7,6 +7,7 @@ import pytest
 
 from rotoki.message import JointState, Orientation, Trajectory
 from rotoki.simulator import (
+    Playback,
     add_sim_box,
     add_sim_camera,
     add_sim_robot,
@@ -48,7 +49,9 @@ def test_run_sim():
     with patch("rotoki.simulator.Viewer") as mock_viewer:
         result = run_sim(model, data, controller=controller, server=server)
 
-    mock_viewer.assert_called_once_with(model, data, step_fn=ANY, server=server)
+    mock_viewer.assert_called_once_with(
+        model, data, step_fn=ANY, render_fn=ANY, server=server
+    )
     mock_viewer.return_value.run.assert_called_once_with()
     assert result is server
     theme = server.gui.configure_theme.call_args.kwargs
@@ -59,6 +62,77 @@ def test_run_sim():
 
     np.testing.assert_array_equal(data.ctrl, [1.0, -1.0])
     assert data.time == model.opt.timestep
+
+
+def test_run_sim_calls_on_render_after_the_robots_move():
+    model = mujoco.MjModel.from_xml_string(XML)
+    data = mujoco.MjData(model)
+    calls = []
+    scene = MagicMock()
+    scene.update_from_mjdata.side_effect = lambda _: calls.append("robots")
+
+    with patch("rotoki.simulator.Viewer") as mock_viewer:
+        run_sim(
+            model, data, server=MagicMock(), on_render=lambda _: calls.append("camera")
+        )
+
+    mock_viewer.call_args.kwargs["render_fn"](scene)
+
+    scene.update_from_mjdata.assert_called_once_with(data)
+    assert calls == ["robots", "camera"]
+
+
+FREE = """
+<mujoco>
+  <option timestep="0.001"/>
+  <worldbody>
+    <body><freejoint/><geom size="0.1"/></body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def test_playback_shows_the_robot_a_delay_behind_at_the_clock_s_pace():
+    model = mujoco.MjModel.from_xml_string(FREE)
+    data = mujoco.MjData(model)
+    model.opt.gravity[:] = 0
+    data.qvel[0] = 1.0  # 1 m/s along x
+    clock = [0.0]
+    playback = Playback(model, delay=0.02)
+    shown_x, shown_times = [], []
+    with patch("rotoki.simulator.time.perf_counter", lambda: clock[0]):
+        # Frames 16.7 ms apart, each after a whole number of steps, more one frame and fewer the next
+        for frame in range(120):
+            steps = 14 if frame % 2 else 19
+            for _ in range(steps):
+                mujoco.mj_step(model, data)
+                clock[0] += 0.001
+                playback.record(data)
+            clock[0] += 1 / 60 - steps * 0.001
+            shown = playback.show(data)
+            shown_x.append(shown.xpos[1, 0])
+            shown_times.append(shown.time)
+    # Once settled, it moves the same each frame though the simulation doesn't, and stays the delay behind
+    moved = np.diff(shown_x[60:])
+    assert np.ptp(moved) < 0.1 * moved.mean()
+    assert data.time - shown_times[-1] == pytest.approx(0.02, abs=0.01)
+    # Its pose is the simulation's at the time it shows
+    assert shown_x[-1] == pytest.approx(shown_times[-1], abs=1e-6)
+
+
+def test_playback_jumps_after_a_reset():
+    model = mujoco.MjModel.from_xml_string(FREE)
+    data = mujoco.MjData(model)
+    playback = Playback(model)
+    for _ in range(100):
+        mujoco.mj_step(model, data)
+        playback.record(data)
+    playback.show(data)
+    mujoco.mj_resetData(model, data)
+    for _ in range(50):
+        mujoco.mj_step(model, data)
+        playback.record(data)
+    assert playback.show(data).time <= data.time
 
 
 def test_get_joint_actuators():

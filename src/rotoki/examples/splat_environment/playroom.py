@@ -126,11 +126,10 @@ def _(event) -> None:
 
 
 def control(data) -> None:
-    scene(data)
     stretch(data)
 
 
 print(
     f"Open http://localhost:{args.port} to watch, and Shift+click the floor to put the cube there"
 )
-run_sim(model, data, control, server)
+run_sim(model, data, control, server, on_render=scene)

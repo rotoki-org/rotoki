@@ -5,6 +5,7 @@ from collections.abc import Callable
 import mujoco
 import numpy as np
 import viser
+from viser import _messages
 
 
 class FollowCamera:
@@ -21,11 +22,10 @@ class FollowCamera:
         look_height: float = 0.0,
         ground: Callable[[float, float], float] | None = None,
         smoothing: float = 0.4,
-        rate: float = 30.0,
     ) -> None:
         self.server, self.distance, self.height = server, distance, height
         self.side, self.look_height, self.ground = side, look_height, ground
-        self.smoothing, self.rate = smoothing, rate
+        self.smoothing = smoothing
         self.base = model.body(body).id
         self.enabled = False
         self._time = -np.inf
@@ -40,7 +40,7 @@ class FollowCamera:
             self._heading = None  # Start afresh behind the robot when enabled again
             return
         elapsed = data.time - self._time
-        if 0 <= elapsed < 1 / self.rate:
+        if elapsed == 0:  # Paused, or shown again with nothing moved
             return
         self._time = data.time
         target = data.xpos[self.base].copy()
@@ -67,11 +67,13 @@ class FollowCamera:
                 reach - self._reach
             )
         position = look_at + self._reach * (position - look_at)
-        for client in self.server.get_clients().values():
-            with client.atomic():
-                # Setting the position moves the look-at point along with it, so set that after
-                client.camera.position = position
-                client.camera.look_at = look_at
+        self._broadcast(position, look_at)
+
+    def _broadcast(self, position: np.ndarray, look_at: np.ndarray) -> None:
+        """Send every viewer the camera, along with the robots rather than apart from them."""
+        send = self.server._websock_server.queue_message
+        send(_messages.SetCameraPositionMessage(tuple(map(float, position))))
+        send(_messages.SetCameraLookAtMessage(tuple(map(float, look_at))))
 
     def _clear_reach(
         self, start: np.ndarray, end: np.ndarray, margin: float = 0.15

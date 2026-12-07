@@ -283,14 +283,22 @@ def test_contact_shadows_follow_the_robot():
     assert shadows.body.position[0] == 3.0
 
 
+def sent_camera(server: MagicMock) -> tuple[np.ndarray, np.ndarray]:
+    """The camera position and look-at point last sent to every viewer."""
+    sent = [
+        call.args[0] for call in server._websock_server.queue_message.call_args_list
+    ]
+    position = next(m.position for m in reversed(sent) if hasattr(m, "position"))
+    look_at = next(m.look_at for m in reversed(sent) if hasattr(m, "look_at"))
+    return np.array(position), np.array(look_at)
+
+
 def test_follow_camera_stays_behind_the_robot():
     model, data = go2_world()
-    client = MagicMock()
     server = MagicMock()
-    server.get_clients.return_value = {0: client}
     camera = FollowCamera(server, model, "go2/base", distance=2.0, height=1.0, side=0.0)
     camera(data)
-    assert not server.get_clients.called  # Off until enabled
+    assert not server._websock_server.queue_message.called  # Off until enabled
     camera.enabled = True
     # The robot at (1, 2) facing +y
     data.qpos[:2] = 1.0, 2.0
@@ -298,20 +306,21 @@ def test_follow_camera_stays_behind_the_robot():
     mujoco.mj_forward(model, data)
     camera(data)
     base = data.xpos[camera.base]
-    np.testing.assert_allclose(client.camera.position, base + [0, -2.0, 1.0], atol=1e-9)
-    np.testing.assert_allclose(client.camera.look_at, base + [0, 0.3, 0], atol=1e-9)
+    position, look_at = sent_camera(server)
+    np.testing.assert_allclose(position, base + [0, -2.0, 1.0], atol=1e-9)
+    np.testing.assert_allclose(look_at, base + [0, 0.3, 0], atol=1e-9)
     # Turned to face -x, the camera swings around behind it over time
     data.qpos[3:7] = 0, 0, 0, 1
     mujoco.mj_forward(model, data)
     for _ in range(120):  # 4 s, ten times its easing
         data.time += 1 / 30
         camera(data)
-    np.testing.assert_allclose(client.camera.position, base + [2.0, 0, 1.0], atol=1e-3)
+    np.testing.assert_allclose(sent_camera(server)[0], base + [2.0, 0, 1.0], atol=1e-3)
     # Off to its right side: facing -x, its right is +y
     camera.side = 90.0
     data.time += 1 / 30
     camera(data)
-    np.testing.assert_allclose(client.camera.position, base + [0, 2.0, 1.0], atol=1e-3)
+    np.testing.assert_allclose(sent_camera(server)[0], base + [0, 2.0, 1.0], atol=1e-3)
 
 
 def test_floor_map_routes_around_a_wall():
@@ -378,9 +387,7 @@ def test_flight_flies_an_inspection_lap():
 
 def test_follow_camera_comes_in_front_of_a_wall():
     model, data = go2_world()
-    client = MagicMock()
     server = MagicMock()
-    server.get_clients.return_value = {0: client}
     # A 2 m wall 1 m behind the robot, which faces +x
     camera = FollowCamera(
         server,
@@ -394,7 +401,7 @@ def test_follow_camera_comes_in_front_of_a_wall():
     camera.enabled = True
     mujoco.mj_forward(model, data)
     camera(data)
-    assert -1.0 < client.camera.position[0] < data.xpos[camera.base][0]
+    assert -1.0 < sent_camera(server)[0][0] < data.xpos[camera.base][0]
 
 
 def test_stretch_puts_the_cube_in_the_basket():

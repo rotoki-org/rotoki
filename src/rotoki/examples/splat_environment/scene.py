@@ -51,7 +51,8 @@ def scene_arguments(description: str, scene: str) -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--follow",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=True,
         help="start with the camera following the robot",
     )
     parser.add_argument("--port", type=int, default=8080)
@@ -98,7 +99,7 @@ def add_scene_terrain(
 class SceneView:
     """The splat in the viewer, lit like the place, with a robot's shadows and a camera to follow it.
 
-    Call it with the simulation's data each step to move the shadows and the camera.
+    Pass it to run_sim's on_render to move the shadows and the camera each frame.
     """
 
     splat: viser.GaussianSplatHandle
@@ -116,7 +117,7 @@ def show_scene(
     splat: Splat,
     camera: FollowCamera,
     shadows: ContactShadows | None = None,
-    follow: bool = False,
+    follow: bool = True,
     environment: Literal["apartment", "city", "park"] = "city",
 ) -> SceneView:
     """Show the splat lit like the place, and add a Scene folder to hide it and turn the follow camera on and off."""

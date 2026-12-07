@@ -81,7 +81,6 @@ last_time = [0.0]
 
 
 def control(data) -> None:
-    scene(data)
     if data.time < last_time[0] and follow is not None:
         follow.nearest(data)  # The sim was reset: head for the waypoint ahead
     last_time[0] = data.time
@@ -96,4 +95,4 @@ def control(data) -> None:
 
 
 print(f"Open http://localhost:{args.port} to watch")
-run_sim(model, data, control, server)
+run_sim(model, data, control, server, on_render=scene)

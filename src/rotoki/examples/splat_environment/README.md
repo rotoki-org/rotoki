@@ -4,7 +4,7 @@ Robots simulated in MuJoCo inside Gaussian splats of real places, shown in a web
 
 - `truck.py`: a Unitree Go2 trotting a loop around a truck on a street (Tanks and Temples, 510 MB). Pick Drive in the Go2 folder to steer it with sliders instead
 - `playroom.py`: a Hello Robot Stretch 3 tidying a room (Deep Blending, 475 MB). Shift+click the floor to put the cube there, or press Toss the cube in the Stretch folder
-- `train.py`: a Skydio X2 drone flying an inspection lap around a locomotive (Tanks and Temples, 270 MB), low along its sides and up over its ends. Set its speed, or 0 to hover, in the Drone folder
+- `train.py`: a Skydio X2 drone flying an inspection lap around a train (Tanks and Temples, 270 MB), low along its sides and up over its ends. Set its speed, or 0 to hover, in the Drone folder
 
 To use your own capture, pass a `.ply` from 3D Gaussian splatting and its scale in meters per splat unit:
 
