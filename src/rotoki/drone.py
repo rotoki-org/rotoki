@@ -6,23 +6,18 @@ import mujoco
 import numpy as np
 import numpy.typing as npt
 
-Path = Callable[[float], tuple[npt.NDArray[np.float64], float]]
+FlightPath = Callable[[float], tuple[npt.NDArray[np.float64], float]]
 """Where a drone should be at a time, and its heading in radians."""
 
 
 class Flight:
-    """Fly a quadrotor along a path by setting its rotors' thrusts each step.
-
-    A position loop asks for a force, the drone tilts so its rotors point along that force, and an attitude loop asks
-    for the torques that tilt it, on the way to its heading. The rotors' thrusts that give that force and those torques
-    come from MuJoCo's actuator moments, so it works for any quadrotor whose rotors are thrust actuators on its body.
-    """
+    """Fly a quadrotor along a path by setting its rotors' thrusts each step."""
 
     def __init__(
         self,
         model: mujoco.MjModel,
         body: str,
-        path: Path,
+        path: FlightPath,
         position_gains: tuple[float, float] = (4.0, 3.5),
         attitude_gains: tuple[float, float] = (150.0, 22.0),
         max_tilt: float = 0.6,
@@ -62,11 +57,7 @@ class Flight:
     def __call__(
         self, data: mujoco.MjData, time: float | None = None, rate: float = 1.0
     ) -> None:
-        """Set the rotors' thrusts toward where the path is at a time on it, by default the sim's time.
-
-        Pass the time and the rate it passes at, in path seconds per second, to fly the path faster, slower, or not at
-        all, to hover.
-        """
+        """Set the rotors' thrusts toward where the path is at a time on it, by default the sim's time."""
         time = data.time if time is None else time
         position, velocity, acceleration, heading = self.target(time, rate)
         stiffness, damping = self.position_gains
@@ -78,19 +69,33 @@ class Flight:
             + damping * (velocity - moving)
             + self.gravity
         )
+        force = self._limit_tilt(force)
+        rotation = data.xmat[self.body].reshape(3, 3)
+        torque = self._attitude_torque(
+            data, rotation, _aligned_rotation(force, heading)
+        )
+        thrust = force @ rotation[:, 2]
+        # The free joint's generalized forces: a force in the world and a torque in the body's frame
+        self._set_rotors(data, np.r_[thrust * rotation[:, 2], torque])
+
+    def _limit_tilt(self, force: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """The force with enough lift to stay up, and no more sideways than the drone can tilt for."""
         # Tilting too far would leave too little thrust to hold the drone up
         lift = max(force[2], 0.5 * self.mass * self.gravity[2])
         sideways = np.linalg.norm(force[:2])
+        limited = force.copy()
         if sideways > lift * np.tan(self.max_tilt):
-            force[:2] *= lift * np.tan(self.max_tilt) / sideways
-        force[2] = lift
-        # Tilt so the rotors, along the body's z, point along the force, and face the heading
-        up = force / np.linalg.norm(force)
-        facing = np.array([np.cos(heading), np.sin(heading), 0.0])
-        left = np.cross(up, facing)
-        left /= np.linalg.norm(left)
-        desired = np.column_stack([np.cross(left, up), left, up])
-        rotation = data.xmat[self.body].reshape(3, 3)
+            limited[:2] *= lift * np.tan(self.max_tilt) / sideways
+        limited[2] = lift
+        return limited
+
+    def _attitude_torque(
+        self,
+        data: mujoco.MjData,
+        rotation: npt.NDArray[np.float64],
+        desired: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        """The torque, in the body's frame, that turns the drone from its rotation toward a desired one."""
         error = desired.T @ rotation - rotation.T @ desired
         attitude_error = 0.5 * np.array([error[2, 1], error[0, 2], error[1, 0]])
         spin = data.qvel[self.qvel[3:]]  # In the body's frame
@@ -99,12 +104,24 @@ class Flight:
         torque += np.cross(spin, self.inertia * spin)
         # The rotors turn the drone about its z the weakest, so cap it there to keep thrust for staying up and level
         torque[2] = np.clip(torque[2], -self.max_yaw_torque, self.max_yaw_torque)
-        thrust = force @ rotation[:, 2]
-        # The free joint's generalized forces: a force in the world and a torque in the body's frame
-        wanted = np.r_[thrust * rotation[:, 2], torque]
+        return torque
+
+    def _set_rotors(self, data: mujoco.MjData, wanted: npt.NDArray[np.float64]) -> None:
+        """Set the rotors' controls to the ones whose generalized forces on the free joint come closest to those wanted."""
         moments = _dense_moments(self.model, data)[np.ix_(self.rotors, self.qvel)]
         controls = np.linalg.lstsq(moments.T, wanted, rcond=None)[0]
         data.ctrl[self.rotors] = np.clip(controls, *self.limits)
+
+
+def _aligned_rotation(
+    force: npt.NDArray[np.float64], heading: npt.ArrayLike
+) -> npt.NDArray[np.float64]:
+    """The rotation whose z, along which the rotors push, points along a force, and which faces a heading."""
+    up = force / np.linalg.norm(force)
+    facing = np.array([np.cos(heading), np.sin(heading), 0.0])
+    left = np.cross(up, facing)
+    left /= np.linalg.norm(left)
+    return np.column_stack([np.cross(left, up), left, up])
 
 
 def _dense_moments(
@@ -128,12 +145,8 @@ def inspection_lap(
     radii: tuple[float, float],
     heights: tuple[float, float],
     speed: float = 1.5,
-) -> Path:
-    """A lap around an object at a center, facing it all the way, on an ellipse with radii along and across its axis.
-
-    The axis is an angle in radians. The lap starts on a side, at the first of the heights, and climbs to the second
-    over the object's ends, so it can fly low along a long object and clear what stands beyond its ends.
-    """
+) -> FlightPath:
+    """A lap around an object at a center, facing it all the way, on an ellipse with radii along and across its axis."""
     center = np.asarray(center, dtype=np.float64)
     along, across = radii
     low, high = heights
@@ -160,12 +173,12 @@ def inspection_lap(
 
 
 def take_off(
-    path: Path, ground: npt.ArrayLike, duration: float = 6.0, speed_up: float = 3.0
-) -> Path:
-    """Rise from a spot on the ground to where a path starts, easing in and out over a duration, then follow it.
-
-    It gets up to the path's speed over `speed_up` seconds, rather than setting off along it at full speed at once.
-    """
+    path: FlightPath,
+    ground: npt.ArrayLike,
+    duration: float = 6.0,
+    speed_up: float = 3.0,
+) -> FlightPath:
+    """Rise from a spot on the ground to where a path starts, easing in and out over a duration, then follow it."""
     ground = np.asarray(ground, dtype=np.float64)
 
     def flight(time: float) -> tuple[npt.NDArray[np.float64], float]:

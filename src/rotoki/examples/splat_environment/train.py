@@ -1,19 +1,23 @@
-"""Simulate a Skydio X2 drone flying an inspection lap around a train in a Gaussian splat. Hit Ctrl+C to stop.
+"""Simulate a Skydio X2 drone flying an inspection lap around a train in a Gaussian splat. Hit Ctrl+C to stop."""
 
-Pass --ply to use your own outdoor 3D Gaussian splatting .ply instead, with --scale in meters per splat unit; the drone
-then laps around the middle of it.
-"""
-
-from rotoki import add_sim_robot, build_sim, open_sim, open_viewer, run_sim
-from rotoki.examples.splat_environment.camera import FollowCamera
-from rotoki.examples.splat_environment.drone import Flight, inspection_lap, take_off
+from rotoki import (
+    Flight,
+    FollowCamera,
+    add_sim_robot,
+    build_sim,
+    inspection_lap,
+    open_sim,
+    open_viewer,
+    remove_floor,
+    run_sim,
+    take_off,
+)
 from rotoki.examples.splat_environment.scene import (
     add_scene_terrain,
     load_scene,
     scene_arguments,
     show_scene,
 )
-from rotoki.examples.splat_environment.splat import remove_floor
 
 SCALE = 2.4  # Meters per splat unit, from the locomotive's 4.4 m height and 14 m length
 TERRAIN_SIZE = 25.0  # Half the width of the collision terrain, in m

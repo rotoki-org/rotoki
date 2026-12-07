@@ -1,9 +1,4 @@
-"""A Hello Robot Stretch 3 picking a cube up off the floor and dropping it in a basket.
-
-The Stretch reaches out to its right: its lift moves the arm up and down, the arm telescopes sideways, and with the
-wrist pitched down the gripper hangs straight below the arm's end. So to pick something up, the base parks beside it,
-square to its faces, and the arm reaches across to it.
-"""
+"""A Hello Robot Stretch 3 picking a cube up off the floor and dropping it in a basket."""
 
 from collections.abc import Callable, Iterator
 
@@ -11,8 +6,15 @@ import mujoco
 import numpy as np
 import numpy.typing as npt
 
-from rotoki import Trajectory, drive_route, get_base_pose, get_wheeled_base
-from rotoki.examples.splat_environment.route import FloorMap, nudge, route_through
+from rotoki import (
+    FloorMap,
+    Trajectory,
+    drive_route,
+    get_base_pose,
+    get_wheeled_base,
+    nudge,
+    route_through,
+)
 
 OPEN = 0.02  # The gripper's control for open: 13 cm between the fingertips, clear of a 5 cm cube either side
 CLOSED = -0.02  # Squeezing whatever is between the fingers

@@ -9,13 +9,9 @@ import numpy as np
 import numpy.typing as npt
 import viser
 
-from rotoki.examples.splat_environment.camera import FollowCamera
-from rotoki.examples.splat_environment.lighting import (
+from rotoki import (
     ContactShadows,
-    light_like_splat,
-    measure_light,
-)
-from rotoki.examples.splat_environment.splat import (
+    FollowCamera,
     Splat,
     add_sim_ground,
     add_sim_terrain,
@@ -25,7 +21,9 @@ from rotoki.examples.splat_environment.splat import (
     ground_height,
     height_map,
     level_splat,
+    light_like_splat,
     load_ply,
+    measure_light,
 )
 
 SPLATS = (

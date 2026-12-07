@@ -294,14 +294,7 @@ def height_map(
     step: float = 0.15,
     flat: float = 0.06,
 ) -> npt.NDArray[np.float64]:
-    """Return the height of the splat's surfaces over a square grid from -half_size to half_size, rows along y and columns along x.
-
-    Each cell takes a high percentile of the heights of the opaque, small Gaussians over it below max_height, so the
-    ground reads near zero and anything solid over it, like a truck's bed over its wheels, stands up as a block. Then
-    lone raised cells, from floaters, are dropped, a closing seals small gaps in walls, and low spots walled in
-    by cells over step high, like inside a truck's bed, are filled. Cells with fewer than min_count Gaussians are ground,
-    and so are cells under flat high, as that's the splat's noise, which would leave lips that catch a robot's feet.
-    """
+    """Return the height of the splat's surfaces over a square grid from -half_size to half_size, rows along y and columns along x."""
     cells = round(2 * half_size / resolution)
     small = np.linalg.eigvalsh(splat.covariances)[:, -1] < (2 * resolution) ** 2
     keep = (splat.opacities[:, 0] > 0.5) & small

@@ -6,12 +6,14 @@ import numpy as np
 import pytest
 
 from rotoki import drive_route, get_base_pose, get_wheeled_base
-from rotoki.examples.splat_environment.camera import FollowCamera
-from rotoki.examples.splat_environment.drone import Flight, inspection_lap, take_off
+from rotoki.camera import FollowCamera
+from rotoki.drone import Flight, inspection_lap, take_off
 from rotoki.examples.splat_environment.gait import Trot, base_pose, leg_angles
-from rotoki.examples.splat_environment.lighting import ContactShadows, measure_light
-from rotoki.examples.splat_environment.route import FloorMap, route_through
-from rotoki.examples.splat_environment.splat import (
+from rotoki.examples.splat_environment.stretch import Stretch, add_basket, with_basket
+from rotoki.lighting import ContactShadows, measure_light
+from rotoki.route import FloorMap, route_through
+from rotoki.simulator import add_sim_box, add_sim_robot, build_sim, open_sim
+from rotoki.splat import (
     SH_C0,
     Splat,
     add_sim_ground,
@@ -23,8 +25,6 @@ from rotoki.examples.splat_environment.splat import (
     load_ply,
     remove_floor,
 )
-from rotoki.examples.splat_environment.stretch import Stretch, add_basket, with_basket
-from rotoki.simulator import add_sim_box, add_sim_robot, build_sim, open_sim
 
 FIELDS = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity"]
 FIELDS += ["scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]

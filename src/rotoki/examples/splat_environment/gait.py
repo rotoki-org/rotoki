@@ -36,11 +36,7 @@ def leg_angles(x: float, y: float, z: float, side: float) -> tuple[float, float,
 
 
 class Trot:
-    """Trots a Go2 at a commanded forward speed in m/s and turn rate in rad/s, set on forward and turn, standing still when both are zero.
-
-    Each step it places the feet along a trot's swing and stance, solves the legs' joint angles, and holds them with
-    PD torques on the Go2's torque motors.
-    """
+    """PD controller for a Go2 at a commanded forward speed in m/s and turn rate in rad/s."""
 
     def __init__(
         self,

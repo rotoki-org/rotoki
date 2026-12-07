@@ -1,4 +1,4 @@
-"""Light the robots like the place a Gaussian splat captured, so they don't look lit by a studio in front of a photo."""
+"""Light the robots like the place a Gaussian splat captured."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 import viser
 
-from rotoki.examples.splat_environment.splat import Splat
+from .splat import Splat
 
 LUMINANCE = np.array([0.2126, 0.7152, 0.0722])
 

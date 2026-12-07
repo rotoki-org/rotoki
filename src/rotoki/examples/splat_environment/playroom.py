@@ -1,32 +1,26 @@
-"""Simulate a Hello Robot Stretch 3 tidying a cube into a basket in a children's playroom in a Gaussian splat. Hit Ctrl+C
-to stop.
-
-It drives routes around the furniture to the cube, picks it up, and drops it in the basket, and then a child takes it
-out again. Shift+click the floor to put the cube there. Pass --ply to use your own indoor 3D Gaussian splatting .ply
-instead, with --scale in meters per splat unit.
-"""
+"""Simulate a Hello Robot Stretch 3 tidying a room in a Gaussian splat. Hit Ctrl+C to stop."""
 
 import numpy as np
 
 from rotoki import (
+    ContactShadows,
+    FloorMap,
+    FollowCamera,
     add_paths,
     add_sim_box,
     add_sim_robot,
     build_sim,
     open_sim,
     open_viewer,
+    remove_floor,
     run_sim,
 )
-from rotoki.examples.splat_environment.camera import FollowCamera
-from rotoki.examples.splat_environment.lighting import ContactShadows
-from rotoki.examples.splat_environment.route import FloorMap
 from rotoki.examples.splat_environment.scene import (
     add_scene_terrain,
     load_scene,
     scene_arguments,
     show_scene,
 )
-from rotoki.examples.splat_environment.splat import remove_floor
 from rotoki.examples.splat_environment.stretch import (
     Stretch,
     add_basket,

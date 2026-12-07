@@ -8,20 +8,7 @@ import viser
 
 
 class FollowCamera:
-    """Keep every viewer's camera `distance` behind a robot's body and `height` above it, looking just ahead of it.
-
-    It looks at a point `look_height` above the body, to frame a tall robot rather than its base.
-
-    It sits `side` degrees off straight behind, to the robot's right, so the view takes in the robot's side and legs.
-
-    Given the `ground`'s height at an x, y, like a height map's, it comes in closer when a wall or anything else on the
-    ground stands between it and the robot, as a splat seen from behind its walls is a blur.
-
-    It follows the robot's heading, eased over about `smoothing` seconds so a trot's sway doesn't shake the view. Call
-    it with the simulation's data each step while `enabled`; it moves the cameras `rate` times a second, and the
-    cameras can't be orbited meanwhile. It places the cameras in world coordinates, so leave the viewer's own Track
-    camera off.
-    """
+    """Keep every viewer's camera `distance` behind a robot's body and `height` above it, looking just ahead of it."""
 
     def __init__(
         self,

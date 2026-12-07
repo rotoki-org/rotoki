@@ -3,17 +3,23 @@
 Pass --ply to use your own 3D Gaussian splatting .ply instead, with --scale in meters per splat unit.
 """
 
-from rotoki import add_sim_robot, build_sim, open_sim, open_viewer, run_sim
-from rotoki.examples.splat_environment.camera import FollowCamera
+from rotoki import (
+    ContactShadows,
+    FollowCamera,
+    add_sim_robot,
+    build_sim,
+    open_sim,
+    open_viewer,
+    remove_floor,
+    run_sim,
+)
 from rotoki.examples.splat_environment.gait import Follow, Trot
-from rotoki.examples.splat_environment.lighting import ContactShadows
 from rotoki.examples.splat_environment.scene import (
     add_scene_terrain,
     load_scene,
     scene_arguments,
     show_scene,
 )
-from rotoki.examples.splat_environment.splat import remove_floor
 
 SCALE = 1.25  # Meters per splat unit, from the truck's size
 # A loop around the truck, clear of it and the curb and posts nearby
