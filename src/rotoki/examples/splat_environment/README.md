@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/0c59c1fa-d5c0-4e97-8cd0-e4229b121bc1
+
 # Splat environment
 
 Robots simulated in MuJoCo inside Gaussian splats of real places, shown in a web viewer at http://localhost:8080. Each scene downloads its splat once, to `~/.cache/rotoki/splats`, levels it, gives the sim collision terrain taken from it, and lights the robot to match it.
